@@ -1,0 +1,377 @@
+---
+title: "Customizing help"
+description: "Support your users by providing rich help text for arguments, options, and flags."
+---
+
+## Overview
+
+You can provide help text when declaring any `@Argument`, `@Option`, or `@Flag` by passing a string literal as the `help` parameter:
+
+```swift
+struct Example: ParsableCommand {
+    @Flag(help: "Display extra information while processing.")
+    var verbose = false
+
+    @Option(help: "The number of extra lines to show.")
+    var extraLines = 0
+
+    @Argument(help: "The input file.")
+    var inputFile: String?
+}
+```
+
+Users see these strings in the automatically-generated help screen, triggered by `-h` or `--help`:
+
+```
+% example --help
+USAGE: example [--verbose] [--extra-lines <extra-lines>] [<input-file>]
+
+ARGUMENTS:
+  <input-file>            The input file.
+
+OPTIONS:
+  --verbose               Display extra information while processing.
+  --extra-lines <extra-lines>
+                          The number of extra lines to show. (default: 0)
+  -h, --help              Show help information.
+```
+
+## The ArgumentHelp type
+
+For more control, pass an `ArgumentHelp` instance instead of a string literal. `ArgumentHelp` accepts four parameters:
+
+| Parameter    | Type                 | Description                                               |
+| ------------ | -------------------- | --------------------------------------------------------- |
+| `abstract`   | `String`             | Short description (also accepted as a plain string literal) |
+| `discussion` | `String?`            | Expanded description shown below the abstract            |
+| `valueName`  | `String?`            | Alternative name for the value placeholder in usage      |
+| `visibility` | `ArgumentVisibility` | Controls where the argument appears in help output        |
+
+```swift
+struct Example: ParsableCommand {
+    @Flag(help: "Display extra information while processing.")
+    var verbose = false
+
+    @Option(help: ArgumentHelp(
+        "The number of extra lines to show.",
+        valueName: "n"))
+    var extraLines = 0
+
+    @Argument(help: ArgumentHelp(
+        "The input file.",
+        discussion: "If no input file is provided, the tool reads from stdin.",
+        valueName: "file"))
+    var inputFile: String?
+}
+```
+
+The customized `valueName` and `discussion` appear in the help output:
+
+```
+USAGE: example [--verbose] [--extra-lines <n>] [<file>]
+
+ARGUMENTS:
+  <file>                  The input file.
+        If no input file is provided, the tool reads from stdin.
+
+OPTIONS:
+  --verbose               Display extra information while processing.
+  --extra-lines <n>       The number of extra lines to show. (default: 0)
+  -h, --help              Show help information.
+```
+
+## Controlling argument visibility
+
+You can control where an argument appears using `ArgumentVisibility`:
+
+| Level      | Behavior                                              |
+| ---------- | ----------------------------------------------------- |
+| `.default` | Shown in both `--help` and `--help-hidden` output     |
+| `.hidden`  | Shown only in `--help-hidden` output                  |
+| `.private` | Never shown in any help output                        |
+
+```swift
+struct Example: ParsableCommand {
+    @Flag(help: ArgumentHelp("Show extra info.", visibility: .hidden))
+    var verbose: Bool = false
+
+    @Flag(help: ArgumentHelp("Use the legacy format.", visibility: .private))
+    var useLegacyFormat: Bool = false
+}
+```
+
+The `--verbose` flag only appears in extended help. The `--use-legacy-format` flag is hidden from all help output:
+
+```
+% example --help
+USAGE: example
+
+OPTIONS:
+  -h, --help              Show help information.
+
+% example --help-hidden
+USAGE: example [--verbose]
+
+OPTIONS:
+  --verbose               Show extra info.
+  -h, --help              Show help information.
+```
+
+<Warning>
+  Arguments with `.private` visibility are still parsed and functional — they are only hidden from help text. Document private arguments in your source code so future maintainers know they exist.
+</Warning>
+
+## Grouping arguments with @OptionGroup
+
+You can group multiple arguments together under a `ParsableArguments` type and control their visibility collectively using `@OptionGroup(visibility:)`:
+
+```swift
+struct ExperimentalFlags: ParsableArguments {
+    @Flag(help: "Use the remote access token. (experimental)")
+    var experimentalUseRemoteAccessToken: Bool = false
+
+    @Flag(help: "Use advanced security. (experimental)")
+    var experimentalAdvancedSecurity: Bool = false
+}
+
+struct Example: ParsableCommand {
+    @OptionGroup(visibility: .hidden)
+    var flags: ExperimentalFlags
+}
+```
+
+All members of `ExperimentalFlags` are promoted to `.hidden` and only appear in the extended help screen:
+
+```
+% example --help
+USAGE: example
+
+OPTIONS:
+  -h, --help              Show help information.
+
+% example --help-hidden
+USAGE: example [--experimental-use-remote-access-token] [--experimental-advanced-security]
+
+OPTIONS:
+  --experimental-use-remote-access-token
+                          Use the remote access token. (experimental)
+  --experimental-advanced-security
+                          Use advanced security. (experimental)
+  -h, --help              Show help information.
+```
+
+### Grouping arguments under a title
+
+Providing a `title:` parameter to `@OptionGroup` creates a named section in the help output, which helps users navigate commands with many options:
+
+```swift
+struct BuildOptions: ParsableArguments {
+    @Option(help: "A setting to pass to the compiler.")
+    var compilerSetting: [String] = []
+
+    @Option(help: "A setting to pass to the linker.")
+    var linkerSetting: [String] = []
+}
+
+struct Example: ParsableCommand {
+    @Argument(help: "The input file to process.")
+    var inputFile: String
+
+    @Flag(help: "Show extra output.")
+    var verbose: Bool = false
+
+    @Option(help: "The path to a configuration file.")
+    var configFile: String?
+
+    @OptionGroup(title: "Build Options")
+    var buildOptions: BuildOptions
+}
+```
+
+The grouped options appear under a `BUILD OPTIONS` heading:
+
+```
+% example --help
+USAGE: example <input-file> [--verbose] [--config-file <config-file>] [--compiler-setting <compiler-setting> ...] [--linker-setting <linker-setting> ...]
+
+ARGUMENTS:
+  <input-file>            The input file to process.
+
+BUILD OPTIONS:
+  --compiler-setting <compiler-setting>
+                          A setting to pass to the compiler.
+  --linker-setting <linker-setting>
+                          A setting to pass to the linker.
+
+OPTIONS:
+  --verbose               Show extra output.
+  --config-file <config-file>
+                          The path to a configuration file.
+  -h, --help              Show help information.
+```
+
+## Enumerating possible values
+
+When an argument or option accepts a fixed set of values, you can display those values in the help screen.
+
+### Manual allValueStrings
+
+Implement `allValueStrings` on any `ExpressibleByArgument` type to list the values users can provide:
+
+```swift
+enum Fruit: String, ExpressibleByArgument {
+    case apple
+    case banana
+    case coconut
+    case dragonFruit = "dragon-fruit"
+
+    static var allValueStrings: [String] {
+        ["apple", "banana", "coconut", "dragon-fruit"]
+    }
+}
+
+struct FruitStore: ParsableCommand {
+    @Argument(help: "The fruit to purchase")
+    var fruit: Fruit
+
+    @Option(help: "The number of fruit to purchase")
+    var quantity: Int = 1
+}
+```
+
+The help screen lists the allowed values inline:
+
+```
+USAGE: fruit-store <fruit> [--quantity <quantity>]
+
+ARGUMENTS:
+  <fruit>                 The fruit to purchase (values: apple, banana,
+                          coconut, dragon-fruit)
+
+OPTIONS:
+  --quantity <quantity>   The number of fruit to purchase (default: 1)
+  -h, --help              Show help information.
+```
+
+<Note>
+  `allValueStrings` does not need to be exhaustive. For types with many cases, list the most common values to keep the help screen readable.
+</Note>
+
+### CaseIterable conformance
+
+`ExpressibleByArgument` types that also conform to `CaseIterable` automatically derive `allValueStrings` from their cases — no manual implementation needed:
+
+```swift
+enum Fruit: String, CaseIterable, ExpressibleByArgument {
+    case apple
+    case banana
+    case coconut
+    case dragonFruit = "dragon-fruit"
+}
+
+struct FruitStore: ParsableCommand {
+    @Argument(help: "The fruit to purchase")
+    var fruit: Fruit
+
+    @Option(help: "The number of fruit to purchase")
+    var quantity: Int = 1
+}
+```
+
+The help output is identical — all cases appear automatically:
+
+```
+USAGE: fruit-store <fruit> [--quantity <quantity>]
+
+ARGUMENTS:
+  <fruit>                 The fruit to purchase (values: apple, banana,
+                          coconut, dragon-fruit)
+
+OPTIONS:
+  --quantity <quantity>   The number of fruit to purchase (default: 1)
+  -h, --help              Show help information.
+```
+
+### Providing descriptions for enum values
+
+When enum cases represent concepts that benefit from explanation, implement `defaultValueDescription` to add per-value descriptions to the help screen:
+
+```swift
+enum OutputFormat: String, CaseIterable, ExpressibleByArgument {
+    case json
+    case yaml
+    case xml
+    case csv
+
+    var defaultValueDescription: String {
+        switch self {
+        case .json:
+            return "JavaScript Object Notation format"
+        case .yaml:
+            return "YAML Ain't Markup Language format"
+        case .xml:
+            return "eXtensible Markup Language format"
+        case .csv:
+            return "Comma-Separated Values format"
+        }
+    }
+}
+
+struct DataExporter: ParsableCommand {
+    @Option(help: "Select output format")
+    var format: OutputFormat = .json
+}
+```
+
+ArgumentParser detects that the descriptions differ from the case names and renders them in an enumerated format:
+
+```
+USAGE: data-exporter [--format <format>]
+
+OPTIONS:
+  --format <format>       Select output format (default: json)
+        json              - JavaScript Object Notation format
+        yaml              - YAML Ain't Markup Language format
+        xml               - eXtensible Markup Language format
+        csv               - Comma-Separated Values format
+  -h, --help              Show help information.
+```
+
+## The --help-hidden flag
+
+The `--help-hidden` flag is automatically available on every command. It shows the same content as `--help` plus any arguments whose visibility is `.hidden`. Arguments with `.private` visibility never appear, even with `--help-hidden`.
+
+## Customizing help flag names
+
+If `-h` or `--help` conflict with another option in your command, you can override the help flag names in `CommandConfiguration`:
+
+```swift
+struct Example: ParsableCommand {
+    static let configuration = CommandConfiguration(
+        helpNames: [.long, .customShort("?")])
+
+    @Option(name: .shortAndLong, help: "The number of history entries to show.")
+    var historyDepth: Int
+
+    mutating func run() throws {
+        printHistory(depth: historyDepth)
+    }
+}
+```
+
+With this configuration, `-h` is consumed by `--history-depth` and `-?` shows help:
+
+```
+% example -h 3
+nmap -v -sS -O 10.2.2.2
+sshnuke 10.2.2.2 -rootpw="Z1ON0101"
+ssh 10.2.2.2 -l root
+% example -?
+USAGE: example --history-depth <history-depth>
+
+OPTIONS:
+  -h, --history-depth     The number of history entries to show.
+  -?, --help              Show help information.
+```
+
+Custom help names are inherited by subcommands unless overridden.

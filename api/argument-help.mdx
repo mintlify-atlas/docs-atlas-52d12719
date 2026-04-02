@@ -1,0 +1,197 @@
+---
+title: "ArgumentHelp"
+description: "Help information for a command-line argument, option, or flag."
+---
+
+## Declaration
+
+```swift
+public struct ArgumentHelp: Sendable
+```
+
+## Overview
+
+`ArgumentHelp` provides the descriptive text shown in a command's help output for a specific argument, option, or flag. Pass it to the `help:` parameter of `@Argument`, `@Option`, or `@Flag`.
+
+Because `ArgumentHelp` conforms to `ExpressibleByStringInterpolation`, you can pass a plain string literal wherever `ArgumentHelp` is expected:
+
+```swift
+@Option(help: "The output directory.")
+var output: String
+```
+
+For richer configuration — discussion text, a custom value name, or visibility control — construct an `ArgumentHelp` value explicitly:
+
+```swift
+@Option(help: ArgumentHelp(
+    "The output directory.",
+    discussion: "Files are written relative to this path.",
+    valueName: "dir"
+))
+var output: String
+```
+
+---
+
+## Initializer
+
+```swift
+public init(
+    _ abstract: String = "",
+    discussion: String? = nil,
+    valueName: String? = nil,
+    visibility: ArgumentVisibility = .default,
+    argumentType: (any ExpressibleByArgument.Type)? = nil
+)
+```
+
+---
+
+## Properties
+
+### `abstract`
+
+```swift
+public var abstract: String
+```
+
+A short, one-line description of the argument. Shown next to the argument label in the standard help output.
+
+### `discussion`
+
+```swift
+public var discussion: String?
+```
+
+An extended description shown below the `abstract` in the help output. Use this to explain valid values, caveats, or provide examples.
+
+### `valueName`
+
+```swift
+public var valueName: String?
+```
+
+An alternative placeholder name shown in the usage line for the argument's value. For example, setting `valueName` to `"dir"` on a `--output` option produces `--output <dir>` in the synopsis. Ignored for flags, which have no value.
+
+### `visibility`
+
+```swift
+public var visibility: ArgumentVisibility
+```
+
+Controls whether this argument appears in the help output. See [ArgumentVisibility](#argumentvisibility) below.
+
+### `argumentType`
+
+```swift
+public var argumentType: (any ExpressibleByArgument.Type)?
+```
+
+When set to a type conforming to `ExpressibleByArgument`, the help output can enumerate the type's valid values and their descriptions.
+
+---
+
+## Static Shorthands
+
+| Value | Equivalent |
+|---|---|
+| `ArgumentHelp.hidden` | `ArgumentHelp(visibility: .hidden)` |
+| `ArgumentHelp.private` | `ArgumentHelp(visibility: .private)` |
+
+---
+
+## ArgumentVisibility
+
+`ArgumentVisibility` controls whether and where an argument's help text is displayed.
+
+```swift
+public struct ArgumentVisibility: Hashable, Sendable
+```
+
+| Value | Description |
+|---|---|
+| `.default` | Shown in the standard `--help` output |
+| `.hidden` | Shown only in the extended help output (e.g. `--help-hidden`) |
+| `.private` | Never shown in any help output |
+
+---
+
+## Examples
+
+### Plain string literal
+
+```swift
+struct Convert: ParsableCommand {
+    @Argument(help: "The input file to convert.")
+    var inputFile: String
+}
+```
+
+### Full ArgumentHelp with discussion
+
+```swift
+struct Compress: ParsableCommand {
+    @Option(help: ArgumentHelp(
+        "Compression level from 0 to 9.",
+        discussion: "0 means no compression, 9 is maximum compression. Higher levels are slower.",
+        valueName: "level"
+    ))
+    var compressionLevel: Int = 6
+}
+```
+
+Help output:
+
+```
+OPTIONS:
+  --compression-level <level>
+        Compression level from 0 to 9.
+        0 means no compression, 9 is maximum compression. Higher levels are slower.
+        (default: 6)
+```
+
+### Hidden argument
+
+```swift
+struct App: ParsableCommand {
+    @Option(help: .hidden)
+    var internalToken: String?
+}
+```
+
+`--internal-token` is hidden from the standard `--help` screen but still accepted on the command line.
+
+### Private argument (completely invisible)
+
+```swift
+struct App: ParsableCommand {
+    @Flag(help: .private)
+    var enableExperimentalFeature = false
+}
+```
+
+### Custom visibility via ArgumentHelp
+
+```swift
+@Flag(help: ArgumentHelp(
+    "Enable debug tracing.",
+    visibility: .hidden
+))
+var trace = false
+```
+
+### Enumerating valid values
+
+```swift
+enum Format: String, ExpressibleByArgument, CaseIterable {
+    case json, csv, xml
+}
+
+struct Export: ParsableCommand {
+    @Option(help: ArgumentHelp(
+        "Output format.",
+        argumentType: Format.self
+    ))
+    var format: Format = .json
+}
+```

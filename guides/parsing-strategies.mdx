@@ -1,0 +1,228 @@
+---
+title: "Parsing strategies"
+description: "Control how ArgumentParser associates values with options and positional arguments."
+---
+
+## Overview
+
+When parsing command-line input, ArgumentParser distinguishes between dash-prefixed keys and un-prefixed values. By default, only an un-prefixed string is accepted as the value for an option or positional argument. Parsing strategies let you change this behavior when you need to.
+
+<Warning>
+  Alternative parsing strategies can produce unexpected behavior for users who are accustomed to standard Unix conventions. Only use a non-default strategy when you have a specific reason to do so, and document the behavior clearly.
+</Warning>
+
+## @Option single-value strategies
+
+These strategies control how ArgumentParser finds the value for an `@Option` that holds a single value.
+
+Consider this command:
+
+```swift
+struct Example: ParsableCommand {
+    @Flag var verbose = false
+    @Option var name: String
+    @Argument var file: String?
+
+    mutating func run() throws {
+        print("Verbose: \(verbose), name: \(name), file: \(file ?? "none")")
+    }
+}
+```
+
+### .next (default)
+
+The default strategy. The value must immediately follow the key and must not start with a dash. If a dash-prefixed input follows the key, parsing fails.
+
+```
+% example --verbose --name Tomás
+Verbose: true, name: Tomás, file: none
+% example --name --verbose Tomás
+Error: Missing value for '--name <name>'
+Usage: example [--verbose] --name <name> [<file>]
+  See 'example --help' for more information.
+```
+
+### .unconditional
+
+Uses the immediate next input as the value, even if it starts with a dash. This lets dash-prefixed strings be captured as option values, but means flags and options that appear between a key and its intended value are consumed as the value instead.
+
+If `name` is defined as `@Option(parsing: .unconditional) var name: String`:
+
+```
+% example --name --verbose Tomás
+Verbose: false, name: --verbose, file: Tomás
+```
+
+<Warning>
+  `.unconditional` consumes the next token regardless of what it is. Users cannot place flags between the option key and its value.
+</Warning>
+
+### .scanningForValue
+
+Scans ahead through the remaining inputs and uses the first un-prefixed value, even if other flags or options appear before it. Parsing continues from where it left off after the scanned value is consumed.
+
+If `name` is defined as `@Option(parsing: .scanningForValue) var name: String`:
+
+```
+% example --name --verbose Tomás
+Verbose: true, name: Tomás, file: none
+```
+
+## @Option array strategies
+
+These strategies control how ArgumentParser collects values for an `@Option` that holds an array.
+
+Consider this command:
+
+```swift
+struct Example: ParsableCommand {
+    @Option var file: [String] = []
+    @Flag var verbose = false
+
+    mutating func run() throws {
+        print("Verbose: \(verbose), files: \(file)")
+    }
+}
+```
+
+### .singleValue (default)
+
+Each occurrence of the key consumes exactly one value. The value must not start with a dash.
+
+```
+% example --verbose --file file1.swift --file file2.swift
+Verbose: true, files: ["file1.swift", "file2.swift"]
+% example --file --verbose file1.swift --file file2.swift
+Error: Missing value for '--file <file>'
+Usage: example [--file <file> ...] [--verbose]
+  See 'example --help' for more information.
+```
+
+### .unconditionalSingleValue
+
+Each occurrence of the key consumes exactly one value, even if it starts with a dash. The resulting array can contain strings that look like option keys.
+
+If `file` is defined as `@Option(parsing: .unconditionalSingleValue) var file: [String]`:
+
+```
+% example --file file1.swift --file --verbose
+Verbose: false, files: ["file1.swift", "--verbose"]
+```
+
+<Warning>
+  With `.unconditionalSingleValue`, a dash-prefixed string passed as a value is consumed by the option and not processed as a flag. In the example above, `--verbose` is silently captured as a file name rather than setting `verbose` to `true`.
+</Warning>
+
+### .upToNextOption
+
+Consumes all inputs that follow the key until it reaches a dash-prefixed input. This lets users specify multiple values without repeating the key.
+
+If `file` is defined as `@Option(parsing: .upToNextOption) var file: [String]`:
+
+```
+% example --file file1.swift file2.swift
+Verbose: false, files: ["file1.swift", "file2.swift"]
+% example --file file1.swift file2.swift --verbose
+Verbose: true, files: ["file1.swift", "file2.swift"]
+```
+
+### .remaining
+
+Consumes all inputs that follow the key, regardless of dash prefix. Any flags or options that appear after the key are captured as values rather than being parsed.
+
+If `file` is defined as `@Option(parsing: .remaining) var file: [String]`:
+
+```
+% example --verbose --file file1.swift file2.swift
+Verbose: true, files: ["file1.swift", "file2.swift"]
+% example --file file1.swift file2.swift --verbose
+Verbose: false, files: ["file1.swift", "file2.swift", "--verbose"]
+```
+
+<Warning>
+  With `.remaining`, users must place all other flags and options before the option key. Anything that follows the key — including recognized flags — is captured as a value.
+</Warning>
+
+## @Argument array strategies
+
+These strategies control how ArgumentParser collects values for an `@Argument` array.
+
+Consider this command:
+
+```swift
+struct Example: ParsableCommand {
+    @Flag var verbose = false
+    @Argument var files: [String] = []
+
+    mutating func run() throws {
+        print("Verbose: \(verbose), files: \(files)")
+    }
+}
+```
+
+### .remaining (default)
+
+Collects all un-prefixed inputs as positional arguments. Dash-prefixed inputs are processed as flags or options; unrecognized ones cause an error.
+
+```
+% example --verbose file1.swift file2.swift
+Verbose: true, files: ["file1.swift", "file2.swift"]
+% example --verbose file1.swift file2.swift --other
+Error: Unexpected argument '--other'
+Usage: example [--verbose] [<files> ...]
+  See 'example --help' for more information.
+```
+
+### .captureForPassthrough
+
+Stops flag/option parsing at the first unrecognized input and collects everything that remains, including dash-prefixed strings and the `--` terminator itself. This strategy is useful when your command wraps another tool and needs to forward its arguments verbatim.
+
+<Warning>
+The old name `.unconditionalRemaining` is deprecated. Use `.captureForPassthrough` in new code.
+</Warning>
+
+If `files` is defined as `@Argument(parsing: .captureForPassthrough) var files: [String]`:
+
+```
+% example --verbose file1.swift file2.swift --other
+Verbose: true, files: ["file1.swift", "file2.swift", "--other"]
+% example --verbose one two -- --other
+Verbose: true, files: ["one", "two", "--", "--other"]
+```
+
+## The -- terminator
+
+Any input after `--` is automatically treated as a positional argument, regardless of its prefix. This applies with the default `.remaining` strategy and lets users pass dash-prefixed values to a command that would otherwise reject them:
+
+```
+% example --verbose -- file1.swift file2.swift --other
+Verbose: true, files: ["file1.swift", "file2.swift", "--other"]
+```
+
+## Ignoring unknown arguments
+
+By default, ArgumentParser throws an error when it encounters an unrecognized argument. To silently capture unknown arguments instead — for example, when building a wrapper around another tool — use `@Argument(parsing: .allUnrecognized)`:
+
+```swift
+struct Example: ParsableCommand {
+    @Flag var verbose = false
+
+    @Argument(parsing: .allUnrecognized)
+    var unknowns: [String] = []
+
+    func run() throws {
+        print("Verbose: \(verbose)")
+    }
+}
+```
+
+Unrecognized inputs are captured in the `unknowns` array and do not cause an error:
+
+```
+% example --flag --verbose --option abc file1.swift
+Verbose: true
+```
+
+<Note>
+  Only one `@Argument` property with the `.allUnrecognized` strategy is allowed per command. Combine it with known flags and options as normal — those are consumed before the remainder is assigned to `unknowns`.
+</Note>

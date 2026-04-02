@@ -1,97 +1,116 @@
 ---
-title: "Introduction"
-description: "Welcome to the new home for your documentation"
+title: "Swift Argument Parser"
+description: "Straightforward, type-safe argument parsing for Swift. Build expressive command-line tools with minimal boilerplate."
 ---
 
-## Setting up
+Swift Argument Parser lets you build powerful command-line tools by declaring your interface as a Swift type. Decorate properties with `@Argument`, `@Option`, and `@Flag` property wrappers, conform to `ParsableCommand`, and the library handles parsing, validation, and help generation automatically.
 
-Get your documentation site up and running in minutes.
-
-<Card
-  title="Start here"
-  icon="rocket"
-  href="/quickstart"
-  horizontal
->
-  Follow our three step quickstart guide.
-</Card>
-
-## Make it yours
-
-Design a docs site that looks great and empowers your users.
-
-<Columns cols={2}>
-  <Card
-    title="Edit locally"
-    icon="pen-to-square"
-    href="/development"
-  >
-    Edit your docs locally and preview them in real time.
+<CardGroup cols={2}>
+  <Card title="Installation" icon="box" href="/installation">
+    Add Swift Argument Parser to your Swift package in minutes
   </Card>
-  <Card
-    title="Customize your site"
-    icon="palette"
-    href="/essentials/settings"
-  >
-    Customize the design and colors of your site to match your brand.
+  <Card title="Getting Started" icon="rocket" href="/getting-started">
+    Build your first command-line tool with a working example
   </Card>
-    <Card
-    title="Set up navigation"
-    icon="map"
-    href="/essentials/navigation"
-  >
-    Organize your docs to help users find what they need and succeed with your product.
+  <Card title="Arguments, Options & Flags" icon="terminal" href="/guides/arguments-options-flags">
+    Learn the three core input types and how to declare them
   </Card>
-  <Card
-    title="API documentation"
-    icon="terminal"
-    href="/api-reference/introduction"
-  >
-    Auto-generate API documentation from OpenAPI specifications.
+  <Card title="API Reference" icon="code" href="/api/parsable-command">
+    Browse the full public API surface
   </Card>
-</Columns>
+</CardGroup>
 
-## Create beautiful pages
+## Build a CLI in minutes
 
-Everything you need to create world-class documentation.
+```swift
+import ArgumentParser
 
-<Columns cols={2}>
-  <Card
-    title="Write with MDX"
-    icon="pen-fancy"
-    href="/essentials/markdown"
-  >
-    Use MDX to style your docs pages.
-  </Card>
-  <Card
-    title="Code samples"
-    icon="code"
-    href="/essentials/code"
-  >
-    Add sample code to demonstrate how to use your product.
-  </Card>
-  <Card
-    title="Images"
-    icon="image"
-    href="/essentials/images"
-  >
-    Display images and other media.
-  </Card>
-  <Card
-    title="Reusable snippets"
-    icon="recycle"
-    href="/essentials/reusable-snippets"
-  >
-    Write once and reuse across your docs.
-  </Card>
-</Columns>
+@main
+struct Repeat: ParsableCommand {
+    @Flag(help: "Include a counter with each repetition.")
+    var includeCounter = false
 
-## Need inspiration?
+    @Option(name: .shortAndLong, help: "How many times to repeat 'phrase'.")
+    var count: Int? = nil
 
-<Card
-  title="See complete examples"
-  icon="stars"
-  href="https://mintlify.com/customers"
->
-  Browse our showcase of exceptional documentation sites.
-</Card>
+    @Argument(help: "The phrase to repeat.")
+    var phrase: String
+
+    mutating func run() throws {
+        let repeatCount = count ?? 2
+        for i in 1...repeatCount {
+            if includeCounter {
+                print("\(i): \(phrase)")
+            } else {
+                print(phrase)
+            }
+        }
+    }
+}
+```
+
+Running your tool gives you automatic parsing and helpful error messages:
+
+```
+$ repeat hello --count 3
+hello
+hello
+hello
+$ repeat --count 3
+Error: Missing expected argument 'phrase'.
+Usage: repeat [--count <count>] [--include-counter] <phrase>
+$ repeat --help
+USAGE: repeat [--count <count>] [--include-counter] <phrase>
+
+ARGUMENTS:
+  <phrase>                The phrase to repeat.
+
+OPTIONS:
+  --include-counter       Include a counter with each repetition.
+  -c, --count <count>     How many times to repeat 'phrase'.
+  -h, --help              Show help for this command.
+```
+
+## Key features
+
+<CardGroup cols={2}>
+  <Card title="Type-safe parsing" icon="shield-check" href="/guides/arguments-options-flags">
+    Arguments are parsed directly into Swift types. Invalid input is caught before your `run()` method is called.
+  </Card>
+  <Card title="Subcommands" icon="sitemap" href="/guides/commands-and-subcommands">
+    Build complex tools like `git` or `swift` with a tree of nested subcommands.
+  </Card>
+  <Card title="Automatic help" icon="circle-question" href="/guides/customizing-help">
+    Every command gets `-h`/`--help` for free. Add descriptions to any property with the `help:` parameter.
+  </Card>
+  <Card title="Shell completions" icon="wand-magic-sparkles" href="/guides/shell-completions">
+    Generate completion scripts for Bash, Zsh, and Fish with a single built-in flag.
+  </Card>
+  <Card title="Async/await support" icon="bolt" href="/guides/async-commands">
+    Use `AsyncParsableCommand` for commands that do async work with Swift concurrency.
+  </Card>
+  <Card title="Custom validation" icon="triangle-exclamation" href="/guides/validation">
+    Add a `validate()` method to catch logical errors before execution with useful error messages.
+  </Card>
+</CardGroup>
+
+## Getting started
+
+<Steps>
+  <Step title="Add the dependency">
+    Add `swift-argument-parser` to your `Package.swift` dependencies and executable target.
+  </Step>
+  <Step title="Define your command">
+    Create a type conforming to `ParsableCommand` and annotate properties with `@Argument`, `@Option`, or `@Flag`.
+  </Step>
+  <Step title="Implement run()">
+    Add your command's logic to the `run()` method. Argument Parser handles parsing and calls it for you.
+  </Step>
+  <Step title="Mark as @main">
+    Add the `@main` attribute to designate your root command as the program's entry point.
+  </Step>
+</Steps>
+
+<Tip>
+  Swift Argument Parser is source-stable and follows semantic versioning. The current release requires Swift 6.0 or later. See the [installation guide](/installation) for version compatibility details.
+</Tip>

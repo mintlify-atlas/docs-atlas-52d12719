@@ -1,0 +1,246 @@
+---
+title: "@Option"
+description: "A property wrapper that represents a named command-line option."
+---
+
+## Declaration
+
+```swift
+@propertyWrapper public struct Option<Value>: Decodable
+```
+
+## Overview
+
+Use `@Option` to declare named options on a `ParsableCommand` or `ParsableArguments` type. Options are key-value pairs like `--output file.txt` or `-o file.txt`. They can appear in any order on the command line.
+
+Options with `Optional` types or a default value are optional for callers. Options with no default and non-`Optional` types are required.
+
+```swift
+@main
+struct Greet: ParsableCommand {
+    @Option var greeting = "Hello"
+    @Option var age: Int? = nil
+    @Option var name: String
+
+    mutating func run() {
+        print("\(greeting) \(name)!")
+        if let age { print("Age: \(age)") }
+    }
+}
+```
+
+```
+$ greet --name Alicia
+Hello Alicia!
+$ greet --age 28 --name Seungchin --greeting Hi
+Hi Seungchin!
+Age: 28
+```
+
+---
+
+## Initializer Parameters
+
+### `name`
+
+```swift
+name: NameSpecification = .long
+```
+
+Specifies the flag label(s) accepted on the command line. Defaults to `.long`, which derives the label from the property name. See [NameSpecification](#namespecification) below.
+
+### `parsing`
+
+```swift
+parsing parsingStrategy: SingleValueParsingStrategy = .next
+```
+
+Controls how the option's single value is located in the input. See [SingleValueParsingStrategy](#singlevalueparsingstrategy) below.
+
+For array-typed options, use `ArrayParsingStrategy` instead. See [ArrayParsingStrategy](#arrayparsingstrategy) below.
+
+### `help`
+
+```swift
+help: ArgumentHelp? = nil
+```
+
+Descriptive text shown in the command's help screen. Accepts a string literal or a full `ArgumentHelp` value.
+
+### `completion`
+
+```swift
+completion: CompletionKind? = nil
+```
+
+The kind of shell completion to offer for this option's value.
+
+### `transform`
+
+```swift
+transform: @escaping (String) throws -> Value
+```
+
+A closure that converts the raw string input into `Value`. Use this when `Value` does not conform to `ExpressibleByArgument`. The closure may throw to produce a validation error.
+
+### `defaultAsFlag`
+
+```swift
+defaultAsFlag: T
+```
+
+Available on optional options (`Value == T?`). When this parameter is provided, the option behaves as a hybrid flag/option: if the user supplies the flag without a value, `defaultAsFlag` is used. If the user supplies a value, that value is parsed normally.
+
+```swift
+@Option(name: .customLong("bin-path"), defaultAsFlag: "/usr/local/bin")
+var binPath: String? = nil
+```
+
+```
+$ tool --bin-path          # binPath == "/usr/local/bin"
+$ tool --bin-path /opt/bin # binPath == "/opt/bin"
+$ tool                     # binPath == nil
+```
+
+---
+
+## NameSpecification
+
+`NameSpecification` controls the labels accepted for an option or flag.
+
+| Value | Example label | Description |
+|---|---|---|
+| `.long` | `--output-file` | Property name in lowercase hyphen-separated form (default) |
+| `.short` | `-o` | First character of property name |
+| `.shortAndLong` | `-o`, `--output-file` | Both short and long |
+| `.customLong("name")` | `--name` | Custom double-dash label |
+| `.customLong("name", withSingleDash: true)` | `-name` | Custom single-dash label |
+| `.customShort("x")` | `-x` | Custom short character |
+| `.customShort("D", allowingJoined: true)` | `-Ddebug` | Short character that allows the value to be joined directly (e.g. `-Ddebug` instead of `-D debug`) |
+| `[.short, .customLong("out")]` | `-o`, `--out` | Array literal combining multiple elements |
+
+---
+
+## SingleValueParsingStrategy
+
+Controls how the parser locates a single value for an `@Option`.
+
+| Value | Description |
+|---|---|
+| `.next` | Reads the token immediately after the option name and requires it to be a value (not another flag). **Default.** |
+| `.unconditional` | Reads the next token unconditionally, even if it looks like a flag (e.g. `--bar`). Useful for passing negative numbers or flags to subprocesses. |
+| `.scanningForValue` | Scans ahead past other options to find the next non-flag token. Use with caution — this can surprise users. |
+
+---
+
+## ArrayParsingStrategy
+
+Used when `Value` is an array type. Controls how multiple values are collected for a single option name.
+
+| Value | Example | Description |
+|---|---|---|
+| `.singleValue` | `--file a --file b` | One value per option occurrence. **Default.** |
+| `.unconditionalSingleValue` | `--file --name` | Like `.singleValue` but reads unconditionally, even flag-like values. |
+| `.upToNextOption` | `--files a b c --verbose` | Reads all values up to the next option or flag. |
+| `.remaining` | `--passthrough --foo 1 --bar` | Reads all remaining input after the option. |
+
+---
+
+## Examples
+
+### Basic required option
+
+```swift
+struct Convert: ParsableCommand {
+    @Option var format: String
+
+    mutating func run() {
+        print("Converting to \(format)")
+    }
+}
+```
+
+```
+$ convert --format pdf
+Converting to pdf
+```
+
+### Short and long names
+
+```swift
+struct Build: ParsableCommand {
+    @Option(name: .shortAndLong)
+    var configuration: String = "debug"
+
+    mutating func run() {
+        print("Building in \(configuration) mode")
+    }
+}
+```
+
+```
+$ build -c release
+Building in release mode
+$ build --configuration release
+Building in release mode
+```
+
+### Custom long name with transform
+
+```swift
+struct Fetch: ParsableCommand {
+    @Option(
+        name: .customLong("retry-count"),
+        help: "Number of retry attempts.",
+        transform: { str in
+            guard let n = Int(str), n >= 0 else {
+                throw ValidationError("retry-count must be a non-negative integer")
+            }
+            return n
+        }
+    )
+    var retryCount: Int = 3
+
+    mutating func run() {
+        print("Fetching with up to \(retryCount) retries")
+    }
+}
+```
+
+### Collecting multiple values
+
+```swift
+struct Compile: ParsableCommand {
+    @Option(name: .customShort("D"), parsing: .singleValue)
+    var defines: [String] = []
+
+    mutating func run() {
+        print("Defines: \(defines)")
+    }
+}
+```
+
+```
+$ compile -D DEBUG -D LOGGING
+Defines: ["DEBUG", "LOGGING"]
+```
+
+### Space-separated values with `.upToNextOption`
+
+```swift
+struct Archive: ParsableCommand {
+    @Option(parsing: .upToNextOption)
+    var include: [String] = []
+
+    @Flag var verbose = false
+
+    mutating func run() {
+        print("Including: \(include)")
+    }
+}
+```
+
+```
+$ archive --include Sources Tests --verbose
+Including: ["Sources", "Tests"]
+```

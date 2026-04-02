@@ -1,0 +1,152 @@
+---
+title: 'Async commands'
+description: 'Use AsyncParsableCommand to write commands with async/await in their run() method.'
+---
+
+`AsyncParsableCommand` is a protocol that extends `ParsableCommand` to support an `async`-throwing `run()` method. Use it when your command needs to call async APIs, such as reading files with async sequences or making network requests.
+
+## AsyncParsableCommand protocol
+
+```swift
+@available(macOS 10.15, macCatalyst 13, iOS 13, tvOS 13, watchOS 6, *)
+public protocol AsyncParsableCommand: ParsableCommand {
+    mutating func run() async throws
+}
+```
+
+Conforming to `AsyncParsableCommand` instead of `ParsableCommand` gives the `run()` method an async context. The argument parsing, validation, and dispatch behavior is otherwise identical.
+
+## The count-lines example
+
+The following command counts lines in a file or from standard input. It uses `@main` on an `AsyncParsableCommand` type and reads lines with an async sequence:
+
+```swift
+import ArgumentParser
+import Foundation
+
+@main
+@available(macOS 12, iOS 15, visionOS 1, tvOS 15, watchOS 8, *)
+struct CountLines: AsyncParsableCommand {
+    @Argument(
+        help: "A file to count lines in. If omitted, counts the lines of stdin.",
+        completion: .file(), transform: URL.init(fileURLWithPath:))
+    var inputFile: URL? = nil
+
+    @Option(help: "Only count lines with this prefix.")
+    var prefix: String? = nil
+
+    @Flag(help: "Include extra information in the output.")
+    var verbose = false
+
+    var fileHandle: FileHandle {
+        get throws {
+            guard let inputFile else {
+                return .standardInput
+            }
+            return try FileHandle(forReadingFrom: inputFile)
+        }
+    }
+
+    func printCount(_ count: Int) {
+        guard verbose else {
+            print(count)
+            return
+        }
+
+        if let filename = inputFile?.lastPathComponent {
+            print("Lines in '\(filename)'", terminator: "")
+        } else {
+            print("Lines from stdin", terminator: "")
+        }
+
+        if let prefix {
+            print(", prefixed by '\(prefix)'", terminator: "")
+        }
+
+        print(": \(count)")
+    }
+
+    mutating func run() async throws {
+        var lineCount = 0
+        for try await line in try fileHandle.bytes.lines {
+            if let prefix {
+                lineCount += line.starts(with: prefix) ? 1 : 0
+            } else {
+                lineCount += 1
+            }
+        }
+        printCount(lineCount)
+    }
+}
+```
+
+The `run()` method uses `for try await` to iterate over lines from a `FileHandle`, which is only available as an async sequence on newer OS versions.
+
+## Platform availability
+
+<Warning>
+When using `@main` on an `AsyncParsableCommand`, you must annotate the type with the appropriate `@available` attribute. `AsyncParsableCommand` requires macOS 10.15, macCatalyst 13, iOS 13, tvOS 13, or watchOS 6 at minimum. If your async APIs require newer platform versions (as with `FileHandle.bytes.lines` above), you must restrict availability accordingly.
+</Warning>
+
+The `@available` attribute goes on the type itself, directly after `@main`:
+
+```swift
+@main
+@available(macOS 12, iOS 15, visionOS 1, tvOS 15, watchOS 8, *)
+struct CountLines: AsyncParsableCommand {
+    // ...
+}
+```
+
+## Using async run() vs ParsableCommand
+
+`AsyncParsableCommand`'s `main()` method handles both async and synchronous subcommands. When the parsed command conforms to `AsyncParsableCommand`, it calls `run()` with `await`. When the parsed command only conforms to `ParsableCommand`, it calls the synchronous `run()`:
+
+```swift
+public static func main() async {
+    do {
+        var command = try parseAsRoot(nil)
+        if var asyncCommand = command as? AsyncParsableCommand {
+            try await asyncCommand.run()
+        } else {
+            try command.run()
+        }
+    } catch {
+        exit(withError: error)
+    }
+}
+```
+
+This means you can mix async and synchronous subcommands in the same command tree.
+
+## Mixing sync and async subcommands
+
+If any subcommand in your tree uses `async run()`, the **root command must conform to `AsyncParsableCommand`**. The root command's `main()` is the entry point, and it must be the async version to be able to dispatch to async subcommands.
+
+```swift
+@main
+@available(macOS 10.15, *)
+struct MyTool: AsyncParsableCommand {
+    static let configuration = CommandConfiguration(
+        subcommands: [FetchCommand.self, ListCommand.self])
+}
+
+// Async subcommand
+@available(macOS 10.15, *)
+struct FetchCommand: AsyncParsableCommand {
+    mutating func run() async throws {
+        // async work here
+    }
+}
+
+// Synchronous subcommand — works fine under an AsyncParsableCommand root
+struct ListCommand: ParsableCommand {
+    mutating func run() {
+        print("Listing...")
+    }
+}
+```
+
+<Warning>
+Do not declare a synchronous `run()` on an `AsyncParsableCommand` type. If you write `func run() throws` (without `async`) on an `AsyncParsableCommand`, the async version won't be called. Always use `mutating func run() async throws` when conforming to `AsyncParsableCommand`.
+</Warning>

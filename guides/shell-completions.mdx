@@ -1,0 +1,152 @@
+---
+title: "Shell completions"
+description: "Provide custom shell completions for your command-line tool's arguments and options."
+---
+
+Command-line tools built with ArgumentParser include a built-in `--generate-completion-script` flag that generates completion scripts for Bash, Zsh, and Fish.
+
+```bash
+$ example --generate-completion-script bash
+$ example --generate-completion-script zsh
+$ example --generate-completion-script fish
+```
+
+## Default completions
+
+ArgumentParser provides default completions for types it knows about. For example, an `@Option` property with a `CaseIterable` type automatically suggests the correct values:
+
+```swift
+enum CompressionType: String, CaseIterable, ExpressibleByArgument {
+    case zip, gzip
+}
+
+struct Example: ParsableCommand {
+    @Option(help: "The compression type to use.")
+    var compression: CompressionType
+}
+```
+
+The completion script for `--compression` will suggest `zip` and `gzip` automatically.
+
+## CompletionKind
+
+When declaring an option or argument, you can specify a `CompletionKind` to control what the shell suggests.
+
+```swift
+struct Example: ParsableCommand {
+    @Option(help: "The file to read from.", completion: .file())
+    var input: String
+
+    @Option(help: "The output directory.", completion: .directory)
+    var outputDir: String
+
+    @Option(help: "The preferred file format.", completion: .list(["markdown", "rst"]))
+    var format: String
+
+    enum CompressionType: String, CaseIterable, ExpressibleByArgument {
+        case zip, gzip
+    }
+
+    @Option(help: "The compression type to use.")
+    var compression: CompressionType
+}
+```
+
+| Kind | Description |
+|------|-------------|
+| `.file(extensions:)` | Suggests file names, optionally filtered by extension. Pass an empty array to allow any file. |
+| `.directory` | Suggests directory names only. |
+| `.list([...])` | Suggests a fixed array of string literals. |
+| `.shellCommand(_:)` | Runs a shell command at completion time; its stdout becomes the candidates. The command is embedded into the generated script. |
+| `.custom(_:)` | Calls a Swift closure at completion time with the arguments typed so far. |
+
+## Default completion kind for custom types
+
+You can define the default `CompletionKind` for any `ExpressibleByArgument` type by implementing `defaultCompletionKind`. Every argument or option that uses this type will automatically apply that completion kind.
+
+```swift
+struct File: Hashable, ExpressibleByArgument {
+    var path: String
+
+    init?(argument: String) {
+        self.path = argument
+    }
+
+    static var defaultCompletionKind: CompletionKind {
+        .file()
+    }
+}
+```
+
+## Custom completions with .custom
+
+For full control over completion candidates, use `.custom` with a closure. The closure is called at completion time — when the user presses Tab — and receives the full command line words typed so far along with the cursor position.
+
+```swift
+func listExecutables(_ arguments: [String], _ index: Int, _ prefix: String) -> [String] {
+    // Generate the list of executables in the current directory
+}
+
+struct SwiftRun: ParsableCommand {
+    @Option(help: "The target to execute.", completion: .custom(listExecutables))
+    var target: String?
+}
+```
+
+When the user requests completions for `--target`, the tool is invoked with a special syntax, calling `listExecutables` with the arguments given so far.
+
+## Per-shell completion logic
+
+Different shells have different completion formats and syntax. Use the `CompletionShell.requesting` singleton to branch on which shell is currently generating or evaluating completions.
+
+```swift
+struct Tool: ParsableCommand {
+    @Option(completion: .shellCommand(generateCommandPerShell()))
+    var x: String?
+
+    @Option(completion: .custom(generateCompletionCandidatesPerShell))
+    var y: String?
+}
+
+/// Runs when a completion script is generated; results hardcoded into script.
+func generateCommandPerShell() -> String {
+    switch CompletionShell.requesting {
+    case CompletionShell.bash:
+        return "bash-specific script"
+    case CompletionShell.fish:
+        return "fish-specific script"
+    case CompletionShell.zsh:
+        return "zsh-specific script"
+    default:
+        // return a universal no-op for unknown shells
+        return ":"
+    }
+}
+
+/// Runs during completion while user is typing command line to use your tool
+/// Note that the `Version` struct is not included in Swift Argument Parser
+func generateCompletionCandidatesPerShell(_ arguments: [String], _ index: Int, _ prefix: String) -> [String] {
+    switch CompletionShell.requesting {
+    case CompletionShell.bash:
+        if Version(CompletionShell.requestingVersion).major >= 4 {
+            return ["A:in:bash4+:syntax", "B:in:bash4+:syntax", "C:in:bash4+:syntax"]
+        } else {
+            return ["A:in:bash:syntax", "B:in:bash:syntax", "C:in:bash:syntax"]
+        }
+    case CompletionShell.fish:
+        return ["A:in:fish:syntax", "B:in:bash:syntax", "C:in:bash:syntax"]
+    case CompletionShell.zsh:
+        return ["A:in:zsh:syntax", "B:in:zsh:syntax", "C:in:zsh:syntax"]
+    default:
+        return []
+    }
+}
+```
+
+`CompletionShell.requesting` is of type `CompletionShell?` and can be read inside any function that provides arguments to a `CompletionKind` creation function or is itself passed as an argument to one.
+
+`CompletionShell.requestingVersion` is of type `String?` and holds the version string of the requesting shell. It is only meaningful inside closures passed to `.custom`.
+
+<Note>
+  `CompletionShell.requesting` is set when a completion script is being generated (for `.shellCommand`) or when the tool is invoked for live completion (for `.custom`). It is `nil` during normal execution.
+</Note>

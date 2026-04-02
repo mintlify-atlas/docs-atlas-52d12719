@@ -1,0 +1,302 @@
+---
+title: "Getting started"
+description: "Build a complete command-line tool with Swift Argument Parser by walking through a real example from first argument to async support."
+---
+
+This guide walks through building a `count` tool that reads an input file, counts the words, and writes the result to an output file. Along the way you will learn how `@Argument`, `@Option`, and `@Flag` work, how to customize names, and how to write help text.
+
+## Prerequisites
+
+Add `swift-argument-parser` to your package before writing any code. See [Installation](/installation) for the full setup.
+
+## Building the count tool
+
+<Steps>
+  <Step title="Add the dependency">
+    Create a new Swift package for `count` and configure `Package.swift`:
+
+    ```swift
+    // swift-tools-version:6.0
+    import PackageDescription
+
+    let package = Package(
+        name: "Count",
+        dependencies: [
+            .package(url: "https://github.com/apple/swift-argument-parser.git", from: "1.7.0"),
+        ],
+        targets: [
+            .executableTarget(
+                name: "count",
+                dependencies: [.product(name: "ArgumentParser", package: "swift-argument-parser")]),
+        ]
+    )
+    ```
+
+    <Note>
+      The Swift compiler uses either a type marked with `@main` or a `main.swift` file as the entry point — not both. If you use `@main`, rename `main.swift` to the name of the command (for example, `Count.swift`).
+    </Note>
+  </Step>
+
+  <Step title="Define your command with @Argument">
+    Conform a type to `ParsableCommand` and mark the two positional inputs with `@Argument`. The first property declared is the first value read from the command line.
+
+    ```swift
+    import ArgumentParser
+
+    @main
+    struct Count: ParsableCommand {
+        @Argument var inputFile: String
+        @Argument var outputFile: String
+
+        mutating func run() throws {
+            print("""
+                Counting words in '\(inputFile)' \
+                and writing the result into '\(outputFile)'.
+                """)
+
+            // Read 'inputFile', count the words, and save to 'outputFile'.
+        }
+    }
+    ```
+
+    Running the tool now works, but the user must remember the correct order for the two file arguments:
+
+    ```
+    % count readme.md readme.counts
+    Counting words in 'readme.md' and writing the result into 'readme.counts'.
+    ```
+  </Step>
+
+  <Step title="Switch to @Option for named inputs">
+    Positional arguments require the user to remember their order. Replace `@Argument` with `@Option` so each value is passed by name:
+
+    ```swift
+    @main
+    struct Count: ParsableCommand {
+        @Option var inputFile: String
+        @Option var outputFile: String
+
+        mutating func run() throws {
+            print("""
+                Counting words in '\(inputFile)' \
+                and writing the result into '\(outputFile)'.
+                """)
+
+            // Read 'inputFile', count the words, and save to 'outputFile'.
+        }
+    }
+    ```
+
+    The `@Option` wrapper derives a `--kebab-case-name` from the property name. Options are order-independent, so both invocations below work:
+
+    ```
+    % count --input-file readme.md --output-file readme.counts
+    Counting words in 'readme.md' and writing the result into 'readme.counts'.
+    % count --output-file readme.counts --input-file readme.md
+    Counting words in 'readme.md' and writing the result into 'readme.counts'.
+    ```
+  </Step>
+
+  <Step title="Add a @Flag for boolean switches">
+    Add a `--verbose` flag that controls whether the tool prints its progress message:
+
+    ```swift
+    @main
+    struct Count: ParsableCommand {
+        @Option var inputFile: String
+        @Option var outputFile: String
+        @Flag var verbose = false
+
+        mutating func run() throws {
+            if verbose {
+                print("""
+                    Counting words in '\(inputFile)' \
+                    and writing the result into '\(outputFile)'.
+                    """)
+            }
+
+            // Read 'inputFile', count the words, and save to 'outputFile'.
+        }
+    }
+    ```
+
+    `@Flag` properties default to `false`; passing `--verbose` sets them to `true`. Without the flag, the tool runs silently:
+
+    ```
+    % count --input-file readme.md --output-file readme.counts
+    (no output)
+    % count --verbose --input-file readme.md --output-file readme.counts
+    Counting words in 'readme.md' and writing the result into 'readme.counts'.
+    ```
+  </Step>
+
+  <Step title="Customize option names">
+    Pass a `name` parameter to shorten the interface. `.short` uses the first letter of the property name with a single dash; `.customLong(_:)` replaces the derived long name:
+
+    ```swift
+    @main
+    struct Count: ParsableCommand {
+        @Option(name: [.short, .customLong("input")])
+        var inputFile: String
+
+        @Option(name: [.short, .customLong("output")])
+        var outputFile: String
+
+        @Flag(name: .shortAndLong)
+        var verbose = false
+
+        mutating func run() throws { ... }
+    }
+    ```
+
+    The tool now accepts short names, long names, and any combination:
+
+    ```
+    % count -v -i readme.md -o readme.counts
+    Counting words in 'readme.md' and writing the result into 'readme.counts'.
+    % count --input readme.md --output readme.counts -v
+    Counting words in 'readme.md' and writing the result into 'readme.counts'.
+    % count -o readme.counts -i readme.md --verbose
+    Counting words in 'readme.md' and writing the result into 'readme.counts'.
+    ```
+  </Step>
+
+  <Step title="Add help text">
+    ArgumentParser generates a `--help` screen automatically. Pass a `help:` string to each property wrapper to populate the descriptions:
+
+    ```swift
+    @main
+    struct Count: ParsableCommand {
+        @Option(name: [.short, .customLong("input")], help: "A file to read.")
+        var inputFile: String
+
+        @Option(name: [.short, .customLong("output")], help: "A file to save word counts to.")
+        var outputFile: String
+
+        @Flag(name: .shortAndLong, help: "Print status updates while counting.")
+        var verbose = false
+
+        mutating func run() throws { ... }
+    }
+    ```
+
+    Running `count -h` now shows useful descriptions for every option:
+
+    ```
+    % count -h
+    USAGE: count --input <input> --output <output> [--verbose]
+
+    OPTIONS:
+      -i, --input <input>     A file to read.
+      -o, --output <output>   A file to save word counts to.
+      -v, --verbose           Print status updates while counting.
+      -h, --help              Show help information.
+    ```
+  </Step>
+</Steps>
+
+## The complete utility
+
+Here is the full implementation of the `count` command with real file I/O:
+
+```swift
+import ArgumentParser
+import Foundation
+
+@main
+struct Count: ParsableCommand {
+    static let configuration = CommandConfiguration(abstract: "Word counter.")
+
+    @Option(name: [.short, .customLong("input")], help: "A file to read.")
+    var inputFile: String
+
+    @Option(name: [.short, .customLong("output")], help: "A file to save word counts to.")
+    var outputFile: String
+
+    @Flag(name: .shortAndLong, help: "Print status updates while counting.")
+    var verbose = false
+
+    mutating func run() throws {
+        if verbose {
+            print("""
+                Counting words in '\(inputFile)' \
+                and writing the result into '\(outputFile)'.
+                """)
+        }
+
+        guard let input = try? String(contentsOfFile: inputFile) else {
+            throw RuntimeError("Couldn't read from '\(inputFile)'!")
+        }
+
+        let words = input.components(separatedBy: .whitespacesAndNewlines)
+            .map { word in
+                word.trimmingCharacters(in: CharacterSet.alphanumerics.inverted)
+                    .lowercased()
+            }
+            .compactMap { word in word.isEmpty ? nil : word }
+
+        let counts = Dictionary(grouping: words, by: { $0 })
+            .mapValues { $0.count }
+            .sorted(by: { $0.value > $1.value })
+
+        if verbose {
+            print("Found \(counts.count) words.")
+        }
+
+        let output = counts.map { word, count in "\(word): \(count)" }
+            .joined(separator: "\n")
+
+        guard let _ = try? output.write(toFile: outputFile, atomically: true, encoding: .utf8) else {
+            throw RuntimeError("Couldn't write to '\(outputFile)'!")
+        }
+    }
+}
+
+struct RuntimeError: Error, CustomStringConvertible {
+    var description: String
+
+    init(_ description: String) {
+        self.description = description
+    }
+}
+```
+
+## Async commands
+
+ArgumentParser supports Swift concurrency. If your `run()` method needs to `await` anything, conform to `AsyncParsableCommand` instead of `ParsableCommand`:
+
+```swift
+@main
+struct FileUtility: AsyncParsableCommand {
+    @Argument(
+        help: "File to be parsed.",
+        transform: URL.init(fileURLWithPath:)
+    )
+    var file: URL
+
+    mutating func run() async throws {
+        let handle = try FileHandle(forReadingFrom: file)
+
+        for try await line in handle.bytes.lines {
+            // do something with each line
+        }
+
+        try handle.close()
+    }
+}
+```
+
+<Warning>
+  If you use an `async` `run()` method with `ParsableCommand` instead of `AsyncParsableCommand`, the app may never reach your `run` function and may only print the `USAGE` text.
+</Warning>
+
+## Next steps
+
+<CardGroup cols={2}>
+  <Card title="Arguments, options & flags" icon="terminal" href="/guides/arguments-options-flags">
+    Deep dive into every property wrapper, name customization, and transformation option
+  </Card>
+  <Card title="ParsableCommand" icon="code" href="/api/parsable-command">
+    Full API reference for ParsableCommand and related protocols
+  </Card>
+</CardGroup>

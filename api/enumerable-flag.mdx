@@ -1,0 +1,165 @@
+---
+title: "EnumerableFlag"
+description: "A type that represents the set of possible flags for a @Flag property."
+keywords: ["EnumerableFlag", "flag", "enum", "CaseIterable", "swift-argument-parser"]
+---
+
+## Declaration
+
+```swift
+public protocol EnumerableFlag: CaseIterable, Equatable
+```
+
+`EnumerableFlag` enables an enum type to be used as the element type of a `@Flag` property. Unlike `ExpressibleByArgument` — where the enum is passed as a single option value — conforming to `EnumerableFlag` creates one distinct flag per case. Each case becomes its own `--flag-name` on the command line.
+
+## Protocol members
+
+### name(for:)
+
+```swift
+static func name(for value: Self) -> NameSpecification
+```
+
+Returns the name specification to use for the given case. The default implementation always returns `.long`, deriving the flag name from the case name using camelCase-to-kebab-case conversion (e.g., `extraLarge` → `--extra-large`).
+
+Override this method to provide per-case name customization — short names, custom long names, or combined short-and-long names.
+
+### help(for:)
+
+```swift
+static func help(for value: Self) -> ArgumentHelp?
+```
+
+Returns per-case help text. The default implementation returns `nil`, which causes all cases to share the help string declared on the `@Flag` property itself. Override to provide individual descriptions for each case.
+
+## Flag name derivation
+
+By default, case names are converted to flag names using the `.long` specification:
+
+| Case name   | Flag name      |
+| ----------- | -------------- |
+| `small`     | `--small`      |
+| `medium`    | `--medium`     |
+| `extraLarge`| `--extra-large` |
+
+The conversion follows Swift's camelCase-to-kebab-case rules. If your enum also conforms to `RawRepresentable` with a `String` raw value, the raw value is used as the flag name verbatim when the default `.long` specification is in effect.
+
+## Usage
+
+### Single-value flag (mutually exclusive)
+
+When the property type is the enum directly (not an array), only one case can be selected. The last flag provided on the command line wins.
+
+```swift
+import ArgumentParser
+
+enum OutputFormat: String, EnumerableFlag {
+    case text
+    case json
+    case csv
+}
+
+struct Export: ParsableCommand {
+    @Flag(help: "The output format to use.")
+    var format: OutputFormat = .text
+
+    mutating func run() throws {
+        switch format {
+        case .text: print("Exporting as plain text…")
+        case .json: print("Exporting as JSON…")
+        case .csv:  print("Exporting as CSV…")
+        }
+    }
+}
+```
+
+```
+$ export --json
+Exporting as JSON…
+```
+
+### Multi-value array flag
+
+When the property type is `[EnumType]`, the user can supply any combination of flags, and each occurrence appends a value to the array.
+
+```swift
+import ArgumentParser
+
+enum Size: String, EnumerableFlag {
+    case small, medium, large, extraLarge
+}
+
+struct Resize: ParsableCommand {
+    @Flag(help: "The sizes to generate.")
+    var sizes: [Size] = []
+
+    mutating func run() throws {
+        print("Generating: \(sizes)")
+    }
+}
+```
+
+```
+$ resize --small --extra-large
+Generating: [.small, .extraLarge]
+```
+
+### Custom name specification
+
+Override `name(for:)` to assign alternative or additional names to individual cases.
+
+```swift
+import ArgumentParser
+
+extension Size {
+    static func name(for value: Self) -> NameSpecification {
+        switch value {
+        case .extraLarge:
+            return [.customShort("x"), .long]
+        default:
+            return .shortAndLong
+        }
+    }
+}
+```
+
+With this extension, every case gets a short form and `extraLarge` gets `-x` as its short form:
+
+```
+$ resize -s -l -x --medium
+Generating: [.small, .large, .extraLarge, .medium]
+```
+
+### Per-case help text
+
+```swift
+import ArgumentParser
+
+enum Verbosity: EnumerableFlag {
+    case quiet
+    case normal
+    case verbose
+
+    static func help(for value: Self) -> ArgumentHelp? {
+        switch value {
+        case .quiet:   return "Suppress all output."
+        case .normal:  return nil  // use the @Flag help string
+        case .verbose: return "Print detailed progress information."
+        }
+    }
+}
+```
+
+## Difference from ExpressibleByArgument
+
+| | `EnumerableFlag` | `ExpressibleByArgument` |
+| --- | --- | --- |
+| Syntax | `--small --large` (one flag per case) | `--format json` (value passed to an option) |
+| Property wrapper | `@Flag` | `@Option` or `@Argument` |
+| Multiple selections | `[EnumType]` array | `[EnumType]` array |
+| Name control | `name(for:)` per case | option name on `@Option` |
+
+## See also
+
+- [`ExpressibleByArgument`](/api/expressible-by-argument) — for types passed as option or argument values
+- [Arguments, options, and flags guide](/guides/arguments-options-flags)

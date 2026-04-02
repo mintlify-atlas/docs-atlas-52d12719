@@ -1,0 +1,152 @@
+---
+title: "ParsableCommand"
+description: "A type that can be executed as part of a nested tree of commands."
+keywords: ["ParsableCommand", "command", "subcommand", "CLI", "swift-argument-parser"]
+---
+
+## Declaration
+
+```swift
+public protocol ParsableCommand: ParsableArguments
+```
+
+`ParsableCommand` is the primary protocol for defining a command-line tool or any command within a subcommand tree. It inherits from `ParsableArguments`, so all property wrappers (`@Argument`, `@Option`, `@Flag`, `@OptionGroup`) are available for declaring the command's parameters.
+
+## Required members
+
+### configuration
+
+```swift
+static var configuration: CommandConfiguration { get }
+```
+
+The command's metadata: its name, abstract, discussion text, subcommands, and default subcommand. A default implementation is provided that returns an empty `CommandConfiguration`, deriving the command name from the type name.
+
+### run()
+
+```swift
+mutating func run() throws
+```
+
+The entry point for the command's logic. Implement this method with the work your command performs. The default implementation prints the help screen for the command and exits.
+
+## Static methods
+
+### parseAsRoot(_:)
+
+```swift
+static func parseAsRoot(_ arguments: [String]? = nil) throws -> ParsableCommand
+```
+
+Parses an instance of this command, or one of its subcommands, from an argument array. Returns the parsed command value — which may be this type, a subcommand type, or an internal `ArgumentParser` type such as `HelpCommand`.
+
+Pass `nil` (or omit the argument) to use the program's actual command-line arguments.
+
+```swift
+let command = try MyTool.parseAsRoot()
+try command.run()
+```
+
+### main(_:)
+
+```swift
+static func main(_ arguments: [String]?)
+```
+
+Parses and runs the command using the provided argument array, or the program's command-line arguments when `nil` is passed. Exits with an appropriate error message and exit code on failure.
+
+### main()
+
+```swift
+static func main()
+```
+
+Parses and runs the command using the program's command-line arguments. This is the method called when you annotate your root command with `@main`.
+
+### helpMessage(for:includeHidden:columns:)
+
+```swift
+static func helpMessage(
+    for subcommand: ParsableCommand.Type,
+    includeHidden: Bool = false,
+    columns: Int? = nil
+) -> String
+```
+
+Returns the rendered help screen for the given subcommand. The `subcommand` must be declared within this command's subcommand tree. Pass `includeHidden: true` to include arguments and options marked as hidden. `columns` controls line-wrapping width; `nil` uses the current terminal width or a default of `80`.
+
+### usageString(for:includeHidden:)
+
+```swift
+static func usageString(
+    for subcommand: ParsableCommand.Type,
+    includeHidden: Bool = false
+) -> String
+```
+
+Returns the usage line (the brief synopsis) for the given subcommand rather than the full help screen.
+
+### exit(withError:)
+
+```swift
+static func exit(withError error: Error? = nil) -> Never
+```
+
+Terminates the process with an exit code and message appropriate for the given error. Inherited from `ParsableArguments`.
+
+- Pass `nil` to exit with `EXIT_SUCCESS` and no output.
+- Pass a `CleanExit` or help-request error to print help and exit successfully.
+- Pass any other error to print an error message and exit with `EX_USAGE` or `EXIT_FAILURE`.
+
+## Usage
+
+### Minimal command
+
+```swift
+import ArgumentParser
+
+struct Greet: ParsableCommand {
+    @Argument(help: "The name to greet.")
+    var name: String
+
+    mutating func run() throws {
+        print("Hello, \(name)!")
+    }
+}
+
+Greet.main()
+```
+
+### Using @main for the entry point
+
+Add `@main` to the root command instead of calling `main()` explicitly. The Swift compiler generates the program's entry point automatically.
+
+```swift
+import ArgumentParser
+
+@main
+struct MyTool: ParsableCommand {
+    static let configuration = CommandConfiguration(
+        abstract: "A sample command-line tool.",
+        subcommands: [Add.self, Remove.self],
+        defaultSubcommand: Add.self
+    )
+}
+```
+
+<Note>
+Only the **root** command needs `@main`. Subcommands are registered through `CommandConfiguration.subcommands` and do not carry `@main`.
+</Note>
+
+### Accessing the help message programmatically
+
+```swift
+let help = MyTool.helpMessage(for: Add.self, columns: 100)
+print(help)
+```
+
+## See also
+
+- [`ParsableArguments`](/api/parsable-arguments) — the base protocol for types that parse arguments without being a full command
+- [`AsyncParsableCommand`](/api/async-parsable-command) — the async variant of this protocol
+- [Commands and subcommands guide](/guides/commands-and-subcommands)

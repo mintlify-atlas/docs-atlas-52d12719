@@ -1,0 +1,90 @@
+---
+title: "Installing completion scripts"
+description: "Generate and install shell completion scripts for Bash, Zsh, and Fish."
+---
+
+Command-line tools built with ArgumentParser include a built-in `--generate-completion-script` flag. Run it with your shell name to print a completion script to stdout.
+
+```bash
+$ example --generate-completion-script bash
+$ example --generate-completion-script zsh
+$ example --generate-completion-script fish
+```
+
+Redirect the output to the appropriate location for your shell and configuration.
+
+## Installing by shell
+
+<Tabs>
+  <Tab title="Zsh">
+    **With oh-my-zsh**
+
+    If you have [oh-my-zsh](https://ohmyz.sh) installed, copy the completion script to its `completions` directory:
+
+    ```bash
+    $ example --generate-completion-script zsh > ~/.oh-my-zsh/completions/_example
+    ```
+
+    <Warning>
+      The filename must match the format `_commandname` (underscore prefix, no extension). Zsh uses this convention to discover completion functions.
+    </Warning>
+
+    **Without oh-my-zsh**
+
+    Add a completion directory to your `fpath` and enable completion autoloading. Add these lines to `~/.zshrc`:
+
+    ```bash
+    fpath=(~/.zsh/completion $fpath)
+    autoload -U compinit
+    compinit
+    ```
+
+    Then create the directory and copy the script into it:
+
+    ```bash
+    $ mkdir -p ~/.zsh/completion
+    $ example --generate-completion-script zsh > ~/.zsh/completion/_example
+    ```
+
+    Open a new shell session (or run `source ~/.zshrc`) for completions to take effect.
+  </Tab>
+  <Tab title="Bash">
+    **With bash-completion**
+
+    If you have [bash-completion](https://github.com/scop/bash-completion) installed, copy the script to its completion directory:
+
+    ```bash
+    $ example --generate-completion-script bash > /usr/local/etc/bash_completion.d/example
+    ```
+
+    **Without bash-completion**
+
+    Copy the script to a directory of your choosing and source it from your shell profile:
+
+    ```bash
+    $ mkdir -p ~/.bash_completions
+    $ example --generate-completion-script bash > ~/.bash_completions/example.bash
+    ```
+
+    Then add the following line to `~/.bash_profile` or `~/.bashrc`:
+
+    ```bash
+    source ~/.bash_completions/example.bash
+    ```
+
+    Open a new shell session for completions to take effect.
+  </Tab>
+  <Tab title="Fish">
+    Copy the completion script to any path listed in `$fish_completion_path`. A typical location is:
+
+    ```bash
+    $ example --generate-completion-script fish > ~/.config/fish/completions/example.fish
+    ```
+
+    Fish loads completion scripts automatically from these directories. No additional configuration is required.
+  </Tab>
+</Tabs>
+
+## Next steps
+
+To customize what the shell suggests for each option or argument, see [Shell completions](/guides/shell-completions).

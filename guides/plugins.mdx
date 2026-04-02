@@ -1,0 +1,94 @@
+---
+title: "SwiftPM plugins"
+description: "Use the GenerateManual and GenerateDoccReference SwiftPM command plugins to generate man pages and DocC reference documentation for your CLI tool."
+---
+
+Swift Argument Parser ships two SwiftPM command plugins:
+
+- **GenerateManual** — generates a man page for your CLI tool.
+- **GenerateDoccReference** — generates DocC reference markdown for your CLI tool's help content.
+
+Both plugins are declared as products in the `swift-argument-parser` package and can be added as dependencies in your own `Package.swift`.
+
+## GenerateManual
+
+The `GenerateManual` plugin generates a manual (man page) entry for a specified target.
+
+### Adding the plugin
+
+Add `swift-argument-parser` as a package dependency, then reference the plugin in your target or at the package level:
+
+```swift
+// swift-tools-version:6.0
+import PackageDescription
+
+let package = Package(
+    name: "my-tool",
+    dependencies: [
+        .package(url: "https://github.com/apple/swift-argument-parser", from: "1.0.0"),
+    ],
+    targets: [
+        .executableTarget(
+            name: "my-tool",
+            dependencies: [
+                .product(name: "ArgumentParser", package: "swift-argument-parser"),
+            ]
+        ),
+    ]
+)
+```
+
+The plugin product is declared in `swift-argument-parser`'s own `Package.swift` as:
+
+```swift
+.plugin(
+    name: "GenerateManual",
+    capability: .command(
+        intent: .custom(
+            verb: "generate-manual",
+            description: "Generate a manual entry for a specified target.")),
+    dependencies: ["generate-manual"]),
+```
+
+### Running the plugin
+
+```bash
+swift package generate-manual
+```
+
+This invokes the `generate-manual` verb and writes the man page output to your package directory.
+
+## GenerateDoccReference
+
+The `GenerateDoccReference` plugin generates a DocC documentation reference for a specified target.
+
+### Adding the plugin
+
+The plugin product is declared in `swift-argument-parser`'s `Package.swift` as:
+
+```swift
+.plugin(
+    name: "GenerateDoccReference",
+    capability: .command(
+        intent: .custom(
+            verb: "generate-docc-reference",
+            description:
+                "Generate a documentation reference for a specified target."),
+        permissions: [
+            .writeToPackageDirectory(
+                reason: "This command generates documentation.")
+        ]),
+    dependencies: ["generate-docc-reference"]),
+```
+
+### Running the plugin
+
+```bash
+swift package generate-docc-reference
+```
+
+This invokes the `generate-docc-reference` verb and writes the DocC reference markdown to your package directory.
+
+<Note>
+  The `GenerateDoccReference` plugin requires write permission to the package directory. SwiftPM will prompt you to confirm this permission the first time you run the command.
+</Note>

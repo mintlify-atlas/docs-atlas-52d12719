@@ -1,0 +1,36 @@
+---
+title: "Experimental features"
+description: "Learn about ArgumentParser's experimental features and how to provide feedback."
+---
+
+Command-line programs built using ArgumentParser may include built-in experimental features, available with the prefix `--experimental`. These features are not considered stable while still prefixed — future releases may change their behavior or remove them entirely.
+
+<Warning>
+  Do not rely on experimental features in production. Their interface or behavior may change without a major version bump.
+</Warning>
+
+## Current experimental features
+
+| Flag | Description | Available since |
+|------|-------------|-----------------|
+| `--experimental-dump-help` | Dumps command, argument, and help information as JSON to stdout. | 0.5.0 |
+
+### --experimental-dump-help
+
+Pass this flag to any command built with ArgumentParser to receive a structured JSON representation of the command's arguments, options, flags, and help text. This is useful for tooling that needs to introspect a CLI's interface programmatically.
+
+```bash
+$ my-tool --experimental-dump-help
+```
+
+The output is a JSON object describing the command tree, including argument names, types, help strings, and default values.
+
+This feature was introduced in pull requests [#310](https://github.com/apple/swift-argument-parser/pull/310) and [#335](https://github.com/apple/swift-argument-parser/pull/335).
+
+## Stabilization
+
+When an experimental feature is stabilized, the `--experimental` prefix is removed and the feature becomes part of the stable public interface. At that point it is covered by the library's semantic versioning guarantee.
+
+## Providing feedback
+
+If you have feedback on any experimental feature — including bugs, design concerns, or use cases — please [open a GitHub issue](https://github.com/apple/swift-argument-parser/issues/new/choose).

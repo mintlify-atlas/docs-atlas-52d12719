@@ -1,0 +1,154 @@
+---
+title: 'Option groups'
+description: 'Compose reusable ParsableArguments types into commands using @OptionGroup, and control how they appear in help output.'
+---
+
+`@OptionGroup` lets you define a set of arguments once in a `ParsableArguments` type and reuse them across multiple commands. The wrapped type's arguments are spliced directly into the enclosing command's interface — from the user's perspective, they appear as if they were declared on the command itself.
+
+## Sharing options across subcommands
+
+The clearest use of `@OptionGroup` is sharing arguments across sibling subcommands. In the `math` example, both `Add` and `Multiply` need the same inputs: a hex-output flag and a list of integer values. Declaring them once in `Options` keeps the code consistent and avoids duplication.
+
+### Define the shared ParsableArguments type
+
+```swift
+struct Options: ParsableArguments {
+    @Flag(
+        name: [.customLong("hex-output"), .customShort("x")],
+        help: "Use hexadecimal notation for the result.")
+    var hexadecimalOutput = false
+
+    @Argument(help: "A group of integers to operate on.")
+    var values: [Int] = []
+}
+```
+
+`ParsableArguments` types conform to `Decodable` and can declare `@Argument`, `@Option`, `@Flag`, and `@OptionGroup` properties. They do not provide a `run()` method.
+
+### Include the group in a command
+
+Use `@OptionGroup` to include the shared type in each subcommand:
+
+```swift
+extension Math {
+    struct Add: ParsableCommand {
+        static let configuration =
+            CommandConfiguration(abstract: "Print the sum of the values.")
+
+        @OptionGroup var options: Options
+
+        mutating func run() {
+            let result = options.values.reduce(0, +)
+            print(Math.format(result, usingHex: options.hexadecimalOutput))
+        }
+    }
+
+    struct Multiply: ParsableCommand {
+        static let configuration = CommandConfiguration(
+            abstract: "Print the product of the values.",
+            aliases: ["mul"])
+
+        @OptionGroup var options: Options
+
+        mutating func run() {
+            let result = options.values.reduce(1, *)
+            print(Math.format(result, usingHex: options.hexadecimalOutput))
+        }
+    }
+}
+```
+
+Both `Add` and `Multiply` expose `--hex-output` / `-x` and the positional `values` arguments without any additional declarations.
+
+## Grouping for help display
+
+Pass a `title` to `@OptionGroup` to group its arguments under a named section in the help output:
+
+```swift
+struct GlobalOptions: ParsableArguments {
+    @Flag(name: .shortAndLong)
+    var verbose: Bool = false
+
+    @Option(help: "Maximum number of retries.")
+    var retries: Int = 3
+}
+
+struct MyCommand: ParsableCommand {
+    @OptionGroup(title: "Global Options")
+    var globals: GlobalOptions
+
+    @Option(help: "Output file path.")
+    var output: String
+}
+```
+
+When `title` is non-empty, the help screen groups the option group's members under that heading, separate from the command's own options:
+
+```
+GLOBAL OPTIONS:
+  -v, --verbose           (flag)
+  --retries <retries>     Maximum number of retries. (default: 3)
+
+OPTIONS:
+  --output <output>       Output file path.
+  -h, --help              Show help information.
+```
+
+When `title` is empty (the default), the group's members are displayed alongside the command's other arguments with no visual separation.
+
+## Visibility control
+
+Control the visibility of an entire option group by passing a `visibility` argument. This hides or removes all members of the group at once without modifying the `ParsableArguments` type itself.
+
+```swift
+struct DebugOptions: ParsableArguments {
+    @Flag(help: "Dump the internal parse tree.")
+    var dumpParseTree = false
+
+    @Flag(help: "Trace argument resolution.")
+    var traceResolution = false
+}
+
+struct MyCommand: ParsableCommand {
+    @OptionGroup(visibility: .hidden)
+    var debug: DebugOptions
+
+    @Argument var input: String
+}
+```
+
+| Visibility | Behavior |
+|---|---|
+| `.default` | Arguments appear in help output normally. |
+| `.hidden` | Arguments are accepted but not shown in standard help. They appear with `--help-hidden`. |
+| `.private` | Arguments are accepted and never shown in any help output. |
+
+<Note>
+Visibility set on an `@OptionGroup` applies to all of its members. You can also set visibility on individual arguments within the `ParsableArguments` type for finer-grained control.
+</Note>
+
+## Nesting option groups
+
+`ParsableArguments` types can themselves contain `@OptionGroup` properties, allowing you to compose reusable argument sets hierarchically:
+
+```swift
+struct GlobalOptions: ParsableArguments {
+    @Flag(name: .shortAndLong)
+    var verbose: Bool = false
+}
+
+struct NetworkOptions: ParsableArguments {
+    @OptionGroup var globals: GlobalOptions
+
+    @Option(help: "Request timeout in seconds.")
+    var timeout: Int = 30
+}
+
+struct FetchCommand: ParsableCommand {
+    @OptionGroup var network: NetworkOptions
+
+    @Argument var url: String
+}
+```
+
+`FetchCommand` exposes `--verbose` (from `GlobalOptions` via `NetworkOptions`), `--timeout`, and `url` — all resolved through the nested composition chain.

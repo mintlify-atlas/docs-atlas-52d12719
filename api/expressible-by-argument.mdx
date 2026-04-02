@@ -1,0 +1,160 @@
+---
+title: "ExpressibleByArgument"
+description: "A type that can be expressed as a command-line argument string."
+keywords: ["ExpressibleByArgument", "custom type", "argument", "option", "swift-argument-parser"]
+---
+
+## Declaration
+
+```swift
+public protocol ExpressibleByArgument
+```
+
+Conform a type to `ExpressibleByArgument` to use it as the value type for `@Argument` or `@Option` properties. The parser converts the raw string supplied on the command line into a value of your type by calling `init?(argument:)`.
+
+## Protocol members
+
+### init?(argument:)
+
+```swift
+init?(argument: String)
+```
+
+A failable initializer that constructs a value from the string the user passes on the command line. Return `nil` to signal that the string is not a valid value; the parser will present an error message to the user.
+
+### defaultValueDescription
+
+```swift
+var defaultValueDescription: String { get }
+```
+
+A human-readable description of this value for display in the help screen's default-value notation (e.g., `(default: 42)`). The default implementation returns `"\(self)"` — the result of `String(describing:)`.
+
+### allValueStrings
+
+```swift
+static var allValueStrings: [String] { get }
+```
+
+All valid string representations of this type, used to populate the help screen and shell completions. The default implementation returns an empty array. When the conforming type also conforms to `CaseIterable`, the default implementation returns `String(describing:)` for every case.
+
+### allValueDescriptions
+
+```swift
+static var allValueDescriptions: [String: String] { get }
+```
+
+A dictionary mapping each value string (from `allValueStrings`) to a human-readable description for display alongside it in the help screen. The default implementation returns an empty dictionary.
+
+### defaultCompletionKind
+
+```swift
+static var defaultCompletionKind: CompletionKind { get }
+```
+
+The shell completion behavior to use for arguments and options of this type when no explicit `CompletionKind` is declared. The default implementation returns `.default` (file-path completion). When the type also conforms to `CaseIterable`, the default implementation returns `.list(allValueStrings)`.
+
+## Built-in conformances
+
+The following standard library types conform to `ExpressibleByArgument` out of the box:
+
+| Type | Notes |
+| --- | --- |
+| `String` | Identity — the argument string is used as-is. |
+| `Bool` | Accepts `true` / `false`. |
+| `Int`, `Int8`, `Int16`, `Int32`, `Int64` | Decimal integer strings. |
+| `UInt`, `UInt8`, `UInt16`, `UInt32`, `UInt64` | Decimal unsigned integer strings. |
+| `Float` | Floating-point strings. |
+| `Double` | Floating-point strings. |
+
+Any type that conforms to `LosslessStringConvertible` automatically satisfies `init?(argument:)` via a conditional extension.
+
+## Automatic conformances
+
+### RawRepresentable with ExpressibleByArgument raw value
+
+If your type is `RawRepresentable` and its `RawValue` conforms to `ExpressibleByArgument`, the conformance to `ExpressibleByArgument` is provided automatically:
+
+```swift
+init?(argument: String) {
+    if let value = RawValue(argument: argument) {
+        self.init(rawValue: value)
+    } else {
+        return nil
+    }
+}
+```
+
+This means any string-backed enum gets a free conformance:
+
+```swift
+enum Environment: String, ExpressibleByArgument {
+    case development, staging, production
+}
+```
+
+No manual `init?(argument:)` implementation is needed.
+
+### CaseIterable + RawRepresentable
+
+When a type is both `CaseIterable` and `RawRepresentable` with a `RawValue` that conforms to `ExpressibleByArgument`, `allValueStrings` is derived automatically from the raw values of every case, and `defaultCompletionKind` returns `.list(allValueStrings)`.
+
+```swift
+enum LogLevel: String, CaseIterable, ExpressibleByArgument {
+    case debug, info, warning, error
+}
+// allValueStrings == ["debug", "info", "warning", "error"]
+// defaultCompletionKind == .list(["debug", "info", "warning", "error"])
+```
+
+## Custom type example
+
+```swift
+import ArgumentParser
+
+struct ByteCount: ExpressibleByArgument {
+    var value: Int
+
+    init?(argument: String) {
+        let suffixes: [(String, Int)] = [
+            ("KB", 1_000),
+            ("MB", 1_000_000),
+            ("GB", 1_000_000_000),
+        ]
+        for (suffix, multiplier) in suffixes {
+            if argument.hasSuffix(suffix),
+               let numeric = Int(argument.dropLast(suffix.count))
+            {
+                self.value = numeric * multiplier
+                return
+            }
+        }
+        guard let raw = Int(argument) else { return nil }
+        self.value = raw
+    }
+
+    var defaultValueDescription: String {
+        "\(value) bytes"
+    }
+}
+
+struct Download: ParsableCommand {
+    @Option(help: "Maximum download size (e.g. 50MB, 1GB).")
+    var limit: ByteCount = ByteCount(argument: "100MB")!
+
+    mutating func run() throws {
+        print("Downloading up to \(limit.defaultValueDescription)…")
+    }
+}
+```
+
+```
+$ download --limit 2GB
+Downloading up to 2000000000 bytes…
+```
+
+## See also
+
+- [`EnumerableFlag`](/api/enumerable-flag) — for enums used as flags rather than option values
+- [Custom types guide](/guides/custom-types)
+- [Shell completions guide](/guides/shell-completions)

@@ -1,0 +1,124 @@
+---
+title: "ExitCode"
+description: "An error type that exits the process with a specific code without printing an additional message."
+---
+
+## Declaration
+
+```swift
+public struct ExitCode: Error, RawRepresentable, Hashable
+```
+
+## Overview
+
+Throw an `ExitCode` from a `run()` or `validate()` method when you want to terminate the process with a specific exit code after having already printed any output yourself. Unlike `ValidationError`, throwing an `ExitCode` produces no additional output from the argument parser — it only sets the process exit status.
+
+This is useful when your command handles its own error reporting and you need precise control over the exit status, or when you want to exit successfully (code 0) or with a known failure code without triggering the argument parser's error formatting.
+
+---
+
+## Initializers
+
+```swift
+public init(_ code: Int32)
+public init(rawValue: Int32)
+```
+
+Both forms create an `ExitCode` wrapping the given 32-bit integer exit code.
+
+---
+
+## Static Properties
+
+| Property | Description |
+|---|---|
+| `ExitCode.success` | Exit code indicating successful completion (typically `0`) |
+| `ExitCode.failure` | Exit code indicating a general failure (typically `1`) |
+| `ExitCode.validationFailure` | Exit code indicating invalid user input (typically `2`) |
+
+### `isSuccess`
+
+```swift
+public var isSuccess: Bool
+```
+
+Returns `true` when this exit code equals `ExitCode.success`.
+
+---
+
+## Comparison with ValidationError
+
+| | `ValidationError` | `ExitCode` |
+|---|---|---|
+| Prints a message | Yes — the error message plus usage string | No |
+| Who handles formatting | The argument parser | You |
+| Typical use case | Bad user input | Custom error output already printed |
+| Exit status | Validation failure code | Whatever you specify |
+
+---
+
+## Examples
+
+### Exiting silently with failure
+
+```swift
+struct Deploy: ParsableCommand {
+    @Argument var environment: String
+
+    mutating func run() throws {
+        guard isValidEnvironment(environment) else {
+            // Print a custom formatted message before exiting
+            fputs("error: '\(environment)' is not a known environment.\n", stderr)
+            fputs("Available: staging, production\n", stderr)
+            throw ExitCode.failure
+        }
+        print("Deploying to \(environment)")
+    }
+
+    func isValidEnvironment(_ name: String) -> Bool {
+        ["staging", "production"].contains(name)
+    }
+}
+```
+
+### Custom numeric exit code
+
+```swift
+struct Diff: ParsableCommand {
+    @Argument var fileA: String
+    @Argument var fileB: String
+
+    mutating func run() throws {
+        let contentsA = try String(contentsOfFile: fileA)
+        let contentsB = try String(contentsOfFile: fileB)
+
+        if contentsA == contentsB {
+            // Exit 0: files are identical
+            throw ExitCode.success
+        } else {
+            print("Files differ")
+            // Exit 1: files differ (conventional for diff-style tools)
+            throw ExitCode(1)
+        }
+    }
+}
+```
+
+### Using ExitCode with ParsableCommand.exit(with:)
+
+The static `ParsableCommand.exit(with:)` method also accepts an `ExitCode` and is the preferred way to exit synchronously from within `run()`:
+
+```swift
+struct Check: ParsableCommand {
+    mutating func run() {
+        let passed = performChecks()
+        if !passed {
+            print("One or more checks failed.")
+            Check.exit(with: ExitCode(3))
+        }
+        print("All checks passed.")
+    }
+
+    func performChecks() -> Bool { true }
+}
+```

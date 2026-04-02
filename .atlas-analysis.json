@@ -1,0 +1,123 @@
+{
+  "projectType": "sdk-library",
+  "projectName": "Swift Argument Parser",
+  "projectDescription": "A type-safe, declarative Swift library for building command-line tools using property wrappers and protocol conformances.",
+  "theme": "luma",
+  "primaryColor": "#fb502d",
+  "lightColor": "#fb9252",
+  "darkColor": "#fc7c7c",
+  "navigation": {
+    "tabs": [
+      {
+        "tab": "Guide",
+        "groups": [
+          {
+            "group": "Get Started",
+            "pages": [
+              "introduction",
+              "installation",
+              "getting-started"
+            ]
+          },
+          {
+            "group": "Defining Commands",
+            "pages": [
+              "guides/arguments-options-flags",
+              "guides/commands-and-subcommands",
+              "guides/option-groups",
+              "guides/async-commands"
+            ]
+          },
+          {
+            "group": "Customizing Behavior",
+            "pages": [
+              "guides/customizing-help",
+              "guides/validation",
+              "guides/custom-types",
+              "guides/parsing-strategies"
+            ]
+          },
+          {
+            "group": "Shell Integration",
+            "pages": [
+              "guides/shell-completions",
+              "guides/installing-completions"
+            ]
+          },
+          {
+            "group": "Advanced",
+            "pages": [
+              "guides/manual-parsing",
+              "guides/plugins",
+              "guides/experimental-features"
+            ]
+          }
+        ]
+      },
+      {
+        "tab": "API Reference",
+        "groups": [
+          {
+            "group": "Protocols",
+            "pages": [
+              "api/parsable-command",
+              "api/async-parsable-command",
+              "api/parsable-arguments",
+              "api/enumerable-flag",
+              "api/expressible-by-argument"
+            ]
+          },
+          {
+            "group": "Property Wrappers",
+            "pages": [
+              "api/argument",
+              "api/option",
+              "api/flag",
+              "api/option-group"
+            ]
+          },
+          {
+            "group": "Configuration & Errors",
+            "pages": [
+              "api/command-configuration",
+              "api/argument-help",
+              "api/validation-error",
+              "api/exit-code"
+            ]
+          }
+        ]
+      }
+    ]
+  },
+  "keyFeatures": [
+    "Declarative CLI definition using Swift property wrappers (@Argument, @Option, @Flag)",
+    "Type-safe argument parsing with automatic type conversion",
+    "Nested subcommand trees for complex CLI tools",
+    "Automatic help screen generation with -h/--help flags",
+    "Shell completion script generation for Bash, Zsh, and Fish",
+    "Async/await support via AsyncParsableCommand",
+    "Custom validation hooks via validate() method",
+    "SwiftPM plugin support for generating manual pages and DocC references",
+    "@ParentCommand property wrapper for accessing ancestor command state",
+    "Hybrid flag/option behavior via defaultAsFlag parameter"
+  ],
+  "publicApiSurface": [
+    "ParsableCommand",
+    "AsyncParsableCommand",
+    "ParsableArguments",
+    "EnumerableFlag",
+    "ExpressibleByArgument",
+    "@Argument",
+    "@Option",
+    "@Flag",
+    "@OptionGroup",
+    "@ParentCommand",
+    "CommandConfiguration",
+    "ArgumentHelp",
+    "ArgumentVisibility",
+    "CompletionKind",
+    "ValidationError",
+    "ExitCode",
+    "NameSpecification"
+  ]
+}

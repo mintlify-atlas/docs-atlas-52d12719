@@ -1,0 +1,65 @@
+---
+title: "Installation"
+description: "Add Swift Argument Parser to your Swift package using Swift Package Manager."
+---
+
+Swift Argument Parser is distributed as a Swift package. You add it as a dependency in your `Package.swift` file and include it in your executable target.
+
+<Steps>
+  <Step title="Add the package dependency">
+    Open your `Package.swift` file and add `swift-argument-parser` to the top-level `dependencies` array:
+
+    ```swift
+    // swift-tools-version:6.0
+    import PackageDescription
+
+    let package = Package(
+        name: "Count",
+        dependencies: [
+            .package(url: "https://github.com/apple/swift-argument-parser.git", from: "1.7.0"),
+        ],
+        targets: [
+            .executableTarget(
+                name: "count",
+                dependencies: [.product(name: "ArgumentParser", package: "swift-argument-parser")]),
+        ]
+    )
+    ```
+  </Step>
+  <Step title="Add ArgumentParser to your target">
+    In the same `Package.swift`, add `.product(name: "ArgumentParser", package: "swift-argument-parser")` to the `dependencies` list of your executable target, as shown above.
+
+    <Note>
+      Each executable target that uses ArgumentParser must declare the product dependency individually. Library targets that expose `ParsableCommand` types to other packages also need to include it.
+    </Note>
+  </Step>
+  <Step title="Import the module">
+    Add the import statement at the top of any Swift file that uses ArgumentParser types:
+
+    ```swift
+    import ArgumentParser
+    ```
+  </Step>
+</Steps>
+
+<Tip>
+  The package URL ends in `.git`. Both `https://github.com/apple/swift-argument-parser` and `https://github.com/apple/swift-argument-parser.git` are accepted by SwiftPM, but the `.git` suffix is conventional.
+</Tip>
+
+## Swift version compatibility
+
+The minimum Swift version required depends on which release of `swift-argument-parser` you use:
+
+| swift-argument-parser | Minimum Swift version |
+|-----------------------|-----------------------|
+| `0.0.1 ..< 0.2.0`    | Swift 5.1             |
+| `0.2.0 ..< 1.1.0`    | Swift 5.2             |
+| `1.1.0 ..< 1.3.0`    | Swift 5.5             |
+| `1.3.0 ..< 1.7.1`    | Swift 5.7             |
+| `1.8.0 ...`          | Swift 6.0             |
+
+<Warning>
+  Version 1.8.0 and later require Swift 6.0 or newer. Your `Package.swift` must declare at least `// swift-tools-version:6.0` to use these releases.
+</Warning>
+
+The library is source-stable and follows semantic versioning. Source-breaking changes to the public API can only land in a new major version. Requiring a newer Swift release will only require a minor version bump.

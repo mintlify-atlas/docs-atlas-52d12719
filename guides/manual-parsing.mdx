@@ -1,0 +1,122 @@
+---
+title: "Manual parsing and testing"
+description: "Provide your own array of command-line inputs or work directly with parsed command-line arguments."
+---
+
+For most programs, marking the root command type with `@main` is sufficient. As the program's entry point, it parses command-line arguments, finds the correct command from your subcommand tree, instantiates and validates the result, and calls `run()`. For more control, you can perform each of those steps manually.
+
+## Parsing ParsableArguments
+
+For simple Swift scripts, or when you prefer a scripty style, you can define a single `ParsableArguments` type and parse it directly from the command line without subcommands.
+
+```swift
+struct SelectOptions: ParsableArguments {
+    @Option var count: Int = 1
+    @Argument var elements: [String] = []
+}
+```
+
+Use `parseOrExit()` to get a fully initialized instance, or exit with an error message and code:
+
+```swift
+let options = SelectOptions.parseOrExit()
+```
+
+Use the throwing `parse()` instead if you want to catch errors yourself:
+
+```swift
+let options = try SelectOptions.parse()
+```
+
+### Validation and exits
+
+After parsing, validate the inputs and exit explicitly if needed:
+
+```swift
+guard options.elements.count >= options.count else {
+    let error = ValidationError("Please specify a 'count' less than the number of elements.")
+    SelectOptions.exit(withError: error)
+}
+```
+
+`exit(withError:)` includes usage information when you pass it a `ValidationError`.
+
+### Completing the script
+
+```swift
+let chosen = options.elements
+    .shuffled()
+    .prefix(options.count)
+print(chosen.joined(separator: "\n"))
+```
+
+## Parsing commands
+
+When working with a command tree rather than a plain `ParsableArguments` type, use `parseAsRoot()`. Because the result may be any subcommand type, it returns a type-erased `ParsableCommand`.
+
+```swift
+do {
+    var command = try Math.parseAsRoot()
+
+    switch command {
+    case var command as Math.Add:
+        print("You chose to add \(command.options.values.count) values.")
+        command.run()
+    default:
+        print("You chose to do something else.")
+        try command.run()
+    }
+} catch {
+    Math.exit(withError: error)
+}
+```
+
+Running this produces:
+
+```
+% math 10 15 7
+You chose to add 3 values.
+32
+% math multiply 10 15 7
+You chose to do something else.
+1050
+```
+
+## Providing a custom argument array
+
+All parsing methods — `parse()`, `parseOrExit()`, and `parseAsRoot()` — optionally accept an array of strings as input instead of reading from `CommandLine.arguments`. This is useful for testing, pre-parse filtering, or invoking commands programmatically.
+
+### Pre-parse filtering
+
+Strip arguments before passing them to the parser:
+
+```swift
+let noShoutingArguments = CommandLine.arguments.dropFirst().filter { phrase in
+    phrase.uppercased() != phrase
+}
+let options = SelectOptions.parseOrExit(noShoutingArguments)
+```
+
+With this filter, capitalized words are invisible to the parser:
+
+```
+% select hi howdy HEY --count 2
+hi
+howdy
+```
+
+### Testing
+
+Pass a hard-coded array to test parsing logic without running the full program:
+
+```swift
+func testSelectParsing() throws {
+    let options = try SelectOptions.parse(["--count", "2", "alpha", "beta", "gamma"])
+    XCTAssertEqual(options.count, 2)
+    XCTAssertEqual(options.elements, ["alpha", "beta", "gamma"])
+}
+```
+
+<Tip>
+  Use `try SelectOptions.parse(...)` in tests so that failures surface as thrown errors rather than process exits. Reserve `parseOrExit()` for production entry points.
+</Tip>

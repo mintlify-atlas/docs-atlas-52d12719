@@ -1,0 +1,247 @@
+---
+title: "@Flag"
+description: "A property wrapper that represents a command-line flag."
+---
+
+## Declaration
+
+```swift
+@propertyWrapper public struct Flag<Value>: Decodable
+```
+
+## Overview
+
+Use `@Flag` to declare a boolean switch, a counting flag, or an enum-based mutually exclusive choice on a `ParsableCommand` or `ParsableArguments` type. A flag is a dash-prefixed label with no associated value, like `--verbose` or `-v`.
+
+`@Flag` supports three value types:
+
+- **`Bool`** — presence of the flag sets the value to `true`
+- **`Int`** — each occurrence of the flag increments the count
+- **Any `EnumerableFlag` type** — each enum case becomes its own flag
+
+```swift
+@main
+struct Time: ParsableCommand {
+    @Flag var includeSeconds = false
+
+    mutating func run() {
+        if includeSeconds {
+            print(Date.now.formatted(.dateTime.hour().minute().second()))
+        } else {
+            print(Date.now.formatted(.dateTime.hour().minute()))
+        }
+    }
+}
+```
+
+```
+$ time
+11:09 AM
+$ time --include-seconds
+11:09:15 AM
+```
+
+---
+
+## Initializer Parameters
+
+### `name`
+
+```swift
+name: NameSpecification = .long
+```
+
+Specifies the flag label(s) accepted on the command line. See [NameSpecification](/api/option#namespecification) for all available values.
+
+### `help`
+
+```swift
+help: ArgumentHelp? = nil
+```
+
+Descriptive text shown in the command's help screen. Accepts a string literal or a full `ArgumentHelp` value.
+
+### `inversion` (Bool flags only)
+
+```swift
+inversion: FlagInversion
+```
+
+Generates a complementary flag that sets the value to `false`. Required when you want a `Bool` flag with an explicit off switch or when the property has no default value. See [FlagInversion](#flaginversion) below.
+
+### `exclusivity` (EnumerableFlag and inverted Bool flags)
+
+```swift
+exclusivity: FlagExclusivity = .exclusive
+```
+
+Controls behavior when multiple conflicting flags are specified. See [FlagExclusivity](#flagexclusivity) below.
+
+---
+
+## FlagInversion
+
+Used with `Bool`-typed `@Flag` properties to create an on/off pair.
+
+| Value | Example flags | Description |
+|---|---|---|
+| `.prefixedNo` | `--render` / `--no-render` | Adds a `no-` prefixed counterpart that sets the value to `false` |
+| `.prefixedEnableDisable` | `--enable-extra-output` / `--disable-extra-output` | Uses `enable-` and `disable-` prefixed pair |
+
+---
+
+## FlagExclusivity
+
+Used with inverted `Bool` flags and `EnumerableFlag` types.
+
+| Value | Description |
+|---|---|
+| `.exclusive` | Only one of the flags in the group may be provided. Providing more than one is an error. **Default for `EnumerableFlag`.** |
+| `.chooseFirst` | The first flag provided on the command line wins. |
+| `.chooseLast` | The last flag provided on the command line wins. **Default for inverted Bool flags.** |
+
+---
+
+## Examples
+
+### Simple Bool flag
+
+```swift
+struct Build: ParsableCommand {
+    @Flag(name: .shortAndLong)
+    var verbose = false
+
+    mutating func run() {
+        if verbose { print("Verbose mode enabled") }
+        print("Building...")
+    }
+}
+```
+
+```
+$ build -v
+Verbose mode enabled
+Building...
+```
+
+### Bool flag with inversion (`.prefixedNo`)
+
+```swift
+struct Server: ParsableCommand {
+    @Flag(inversion: .prefixedNo)
+    var useHTTPS: Bool = true
+
+    mutating func run() {
+        let scheme = useHTTPS ? "https" : "http"
+        print("Starting on \(scheme)://")
+    }
+}
+```
+
+```
+$ server
+Starting on https://
+$ server --no-use-https
+Starting on http://
+```
+
+### Bool flag with inversion (`.prefixedEnableDisable`)
+
+```swift
+struct Logger: ParsableCommand {
+    @Flag(inversion: .prefixedEnableDisable)
+    var extraOutput: Bool = false
+
+    mutating func run() {
+        if extraOutput { print("[DEBUG] extra output enabled") }
+    }
+}
+```
+
+```
+$ logger --enable-extra-output
+[DEBUG] extra output enabled
+```
+
+### Optional inverted Bool flag
+
+```swift
+struct Deploy: ParsableCommand {
+    @Flag(inversion: .prefixedNo)
+    var cache: Bool?
+
+    mutating func run() {
+        switch cache {
+        case true:  print("Cache enabled")
+        case false: print("Cache disabled")
+        case nil:   print("Cache: default")
+        }
+    }
+}
+```
+
+### Counting flag (Int)
+
+```swift
+struct Log: ParsableCommand {
+    @Flag(name: .customShort("v"))
+    var verbosity: Int
+
+    mutating func run() {
+        print("Verbosity level: \(verbosity)")
+    }
+}
+```
+
+```
+$ log -v -v -v
+Verbosity level: 3
+```
+
+### EnumerableFlag-based flag
+
+```swift
+enum OutputFormat: EnumerableFlag {
+    case text
+    case json
+    case xml
+}
+
+struct Export: ParsableCommand {
+    @Flag var format: OutputFormat = .text
+
+    mutating func run() {
+        print("Exporting as \(format)")
+    }
+}
+```
+
+```
+$ export --json
+Exporting as json
+$ export --xml
+Exporting as xml
+```
+
+### Array of EnumerableFlag values
+
+```swift
+enum Feature: EnumerableFlag {
+    case networking
+    case bluetooth
+    case location
+}
+
+struct Configure: ParsableCommand {
+    @Flag var features: [Feature] = []
+
+    mutating func run() {
+        print("Enabled: \(features)")
+    }
+}
+```
+
+```
+$ configure --networking --location
+Enabled: [networking, location]
+```

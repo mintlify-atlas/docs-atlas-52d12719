@@ -1,0 +1,148 @@
+---
+title: "ParsableArguments"
+description: "A type that can be parsed from a program's command-line arguments."
+keywords: ["ParsableArguments", "arguments", "options", "validation", "swift-argument-parser"]
+---
+
+## Declaration
+
+```swift
+public protocol ParsableArguments: Decodable
+```
+
+`ParsableArguments` is the base protocol for all types that declare command-line parameters using the `@Argument`, `@Option`, `@Flag`, and `@OptionGroup` property wrappers. `ParsableCommand` inherits from it, so every command is also a `ParsableArguments` type.
+
+You can conform a type to `ParsableArguments` directly — without making it a command — to create reusable option groups or to parse arguments in a script-style context.
+
+## Required members
+
+### init()
+
+```swift
+init()
+```
+
+Creates an instance of the type. The synthesized memberwise initializer satisfies this requirement for most types. All properties must be declared with one of the four property wrappers; the initializer is called by the parser to construct a fresh instance before decoding argument values into it.
+
+### validate()
+
+```swift
+mutating func validate() throws
+```
+
+A post-parse validation hook called after all argument values have been decoded. Implement this method to enforce constraints that span multiple properties, or to perform any normalization before the parsed value is returned to the caller.
+
+The default implementation does nothing. Throw a `ValidationError` to surface a message to the user and exit with a usage error code.
+
+```swift
+mutating func validate() throws {
+    guard count > 0 else {
+        throw ValidationError("'count' must be greater than zero.")
+    }
+}
+```
+
+## Static methods
+
+### parse(_:)
+
+```swift
+static func parse(_ arguments: [String]? = nil) throws -> Self
+```
+
+Parses a new instance from the provided argument array, or from the program's command-line arguments when `nil` is passed. Calls `validate()` after decoding.
+
+Throws if parsing fails, if a help flag is present, or if `validate()` throws.
+
+### parseOrExit(_:)
+
+```swift
+static func parseOrExit(_ arguments: [String]? = nil) -> Self
+```
+
+Like `parse(_:)`, but exits the process with an appropriate error message and exit code instead of throwing. Useful in `@main` or top-level script contexts where you want the standard error-and-exit behavior without a `do`/`catch`.
+
+### exit(withError:)
+
+```swift
+static func exit(withError error: Error? = nil) -> Never
+```
+
+Terminates the process with a message and exit code appropriate for the error.
+
+| Error value | Output | Exit code |
+| --- | --- | --- |
+| `nil` | none | `EXIT_SUCCESS` |
+| `CleanExit` / help request | help or version text to stdout | `EXIT_SUCCESS` |
+| Any other error | error message to stderr | `EX_USAGE` / `EXIT_FAILURE` |
+
+## Usage
+
+### Reusable option group
+
+The most common use of a standalone `ParsableArguments` type is to bundle related options that are shared across multiple commands via `@OptionGroup`.
+
+```swift
+import ArgumentParser
+
+struct LoggingOptions: ParsableArguments {
+    @Flag(name: .shortAndLong, help: "Enable verbose output.")
+    var verbose: Bool = false
+
+    @Option(help: "Write log output to this file.")
+    var logFile: String?
+}
+
+struct Build: ParsableCommand {
+    @OptionGroup var logging: LoggingOptions
+
+    mutating func run() throws {
+        if logging.verbose {
+            print("Building in verbose mode…")
+        }
+    }
+}
+
+struct Test: ParsableCommand {
+    @OptionGroup var logging: LoggingOptions
+
+    mutating func run() throws {
+        if logging.verbose {
+            print("Running tests in verbose mode…")
+        }
+    }
+}
+```
+
+### Standalone parsing
+
+Parse arguments outside of a full command hierarchy — useful for utilities and scripts.
+
+```swift
+import ArgumentParser
+
+struct Options: ParsableArguments {
+    @Option(help: "The number of repetitions.")
+    var count: Int = 1
+
+    @Argument(help: "The message to repeat.")
+    var message: String
+
+    mutating func validate() throws {
+        guard count > 0 else {
+            throw ValidationError("'--count' must be a positive integer.")
+        }
+    }
+}
+
+let options = Options.parseOrExit()
+for _ in 0..<options.count {
+    print(options.message)
+}
+```
+
+## See also
+
+- [`ParsableCommand`](/api/parsable-command) — extends `ParsableArguments` with an executable `run()` method
+- [Option groups guide](/guides/option-groups)
+- [Validation guide](/guides/validation)

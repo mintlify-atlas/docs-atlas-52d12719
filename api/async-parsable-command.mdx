@@ -1,0 +1,143 @@
+---
+title: "AsyncParsableCommand"
+description: "A type that can be executed asynchronously as part of a nested tree of commands."
+keywords: ["AsyncParsableCommand", "async", "command", "concurrency", "swift-argument-parser"]
+---
+
+## Declaration
+
+```swift
+@available(macOS 10.15, macCatalyst 13, iOS 13, tvOS 13, watchOS 6, *)
+public protocol AsyncParsableCommand: ParsableCommand
+```
+
+`AsyncParsableCommand` refines `ParsableCommand` to support an `async` `run()` method. Use it when your command's implementation needs to call async APIs — reading files with async I/O, making network requests, or coordinating structured concurrency tasks.
+
+## Platform availability
+
+`AsyncParsableCommand` requires the Swift concurrency runtime and is therefore restricted to:
+
+| Platform     | Minimum version |
+| ------------ | --------------- |
+| macOS        | 10.15           |
+| macCatalyst  | 13              |
+| iOS          | 13              |
+| tvOS         | 13              |
+| watchOS      | 6               |
+
+Your root command type (or a containing scope) must carry a matching `@available` attribute, or you must set the minimum deployment target in your `Package.swift`.
+
+## Required members
+
+### run()
+
+```swift
+mutating func run() async throws
+```
+
+The async entry point for the command's logic. Implement this method with the work your command performs. The Swift runtime suspends the calling task while waiting for async operations to complete.
+
+The default implementation prints the help screen for the command and exits.
+
+## Static methods
+
+`AsyncParsableCommand` overrides the synchronous `main` methods from `ParsableCommand` with async equivalents.
+
+### main(_:)
+
+```swift
+static func main(_ arguments: [String]?) async
+```
+
+Parses and runs the command using the provided argument array, or the program's command-line arguments when `nil` is passed. If the resolved command conforms to `AsyncParsableCommand`, its `async` `run()` is awaited; otherwise the synchronous `run()` is called.
+
+### main()
+
+```swift
+static func main() async
+```
+
+Parses and runs the command using the program's command-line arguments. This is the method called when you annotate your root command with `@main`.
+
+## Root command requirement
+
+<Warning>
+If any subcommand in your command tree uses `async run()`, the **root** command must also conform to `AsyncParsableCommand`. A synchronous root command will call the synchronous `ParsableCommand.run()` default instead of the async version, silently doing nothing meaningful.
+</Warning>
+
+The Swift Argument Parser detects this misconfiguration in debug builds and produces a runtime failure message:
+
+```
+Asynchronous subcommand of a synchronous root.
+
+The asynchronous command `CountLines` is declared as a subcommand of
+the synchronous root command `FileTools`. With this configuration,
+your asynchronous `run()` method will not be called. To fix this
+issue, change `FileTools`'s `ParsableCommand` conformance to
+`AsyncParsableCommand`.
+```
+
+## Usage
+
+### Single async command
+
+```swift
+import ArgumentParser
+
+@available(macOS 10.15, *)
+@main
+struct CountLines: AsyncParsableCommand {
+    @Argument(help: "The file to count lines in.")
+    var inputFile: String
+
+    mutating func run() async throws {
+        let url = URL(fileURLWithPath: inputFile)
+        let contents = try String(contentsOf: url, encoding: .utf8)
+        let lineCount = contents.components(separatedBy: .newlines).count
+        print("\(lineCount) lines in \(inputFile)")
+    }
+}
+```
+
+### Async root with synchronous subcommands
+
+Synchronous subcommands work correctly under an async root — `main()` dispatches to the synchronous `run()` when appropriate.
+
+```swift
+import ArgumentParser
+
+@available(macOS 10.15, *)
+@main
+struct FileTools: AsyncParsableCommand {
+    static let configuration = CommandConfiguration(
+        subcommands: [CountLines.self, ListFiles.self]
+    )
+}
+
+@available(macOS 10.15, *)
+struct CountLines: AsyncParsableCommand {
+    @Argument var path: String
+
+    mutating func run() async throws {
+        let url = URL(fileURLWithPath: path)
+        let text = try await Task.detached {
+            try String(contentsOf: url, encoding: .utf8)
+        }.value
+        print(text.components(separatedBy: .newlines).count)
+    }
+}
+
+struct ListFiles: ParsableCommand {
+    @Argument var directory: String
+
+    mutating func run() throws {
+        let items = try FileManager.default.contentsOfDirectory(atPath: directory)
+        items.forEach { print($0) }
+    }
+}
+```
+
+## See also
+
+- [`ParsableCommand`](/api/parsable-command) — the synchronous counterpart
+- [Async commands guide](/guides/async-commands)

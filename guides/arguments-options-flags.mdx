@@ -1,0 +1,439 @@
+---
+title: 'Arguments, options, and flags'
+description: 'Use @Argument, @Option, and @Flag property wrappers to declare the command-line interface for your commands.'
+---
+
+When creating commands, you can define three primary kinds of command-line inputs:
+
+<CardGroup cols={3}>
+  <Card title="@Argument" icon="list-ordered">
+    Positional values read in order from first to last.
+  </Card>
+  <Card title="@Option" icon="sliders">
+    Named key-value pairs prefixed with `--` or `-`.
+  </Card>
+  <Card title="@Flag" icon="toggle-left">
+    Named switches whose presence indicates a value.
+  </Card>
+</CardGroup>
+
+Here is an example command that uses all three:
+
+```swift
+struct Example: ParsableCommand {
+    @Argument var files: [String] = []
+    @Option var count: Int?
+    @Option var index = 0
+    @Flag var verbose = false
+    @Flag var stripWhitespace = false
+}
+```
+
+Called from the command line:
+
+```
+% example file1.swift file2.swift file3.swift
+% example --count=5 --index 2
+% example --verbose --strip-whitespace
+```
+
+Option and flag names are derived from your property names. Camel-case names are converted to lowercase hyphen-separated words, so `stripWhitespace` becomes `--strip-whitespace`.
+
+## @Argument
+
+`@Argument` declares a positional value. The parser reads arguments in the order they appear on the command line.
+
+### Single and optional values
+
+```swift
+struct Example: ParsableCommand {
+    @Option var userName: String
+    @Argument var value: Int
+}
+```
+
+Properties without a default value are required. When a required value is missing, the command exits with an error:
+
+```
+% example 5
+Error: Missing '--user-name <user-name>'
+Usage: example --user-name <user-name> <value>
+
+% example --user-name kjohnson
+Error: Missing '<value>'
+Usage: example --user-name <user-name> <value>
+```
+
+### Array arguments
+
+Declare an array property to accept multiple positional values:
+
+```swift
+struct Example: ParsableCommand {
+    @Argument var files: [String] = []
+}
+```
+
+When you provide a default value for an array property, any user-supplied values replace the entire default:
+
+```swift
+struct Lucky: ParsableCommand {
+    @Argument var numbers = [7, 14, 21]
+
+    mutating func run() throws {
+        print("""
+        Your lucky numbers are:
+        \(numbers.map(String.init).joined(separator: " "))
+        """)
+    }
+}
+```
+
+```
+% lucky
+Your lucky numbers are:
+7 14 21
+
+% lucky 1 2 3
+Your lucky numbers are:
+1 2 3
+```
+
+## @Option
+
+`@Option` declares a named key-value pair. Keys start with one or two dashes, and the user can separate the key and value with `=` or a space.
+
+```swift
+struct Example: ParsableCommand {
+    @Option var count: Int?
+    @Option var index = 0
+}
+```
+
+```
+% example --count=5 --index 2
+```
+
+### Parsing arrays
+
+Declare an array option to accept multiple values. By default, the user repeats the key for each value:
+
+```swift
+struct Example: ParsableCommand {
+    @Option var file: [String] = []
+    @Flag var verbose = false
+
+    mutating func run() throws {
+        print("Verbose: \(verbose), files: \(file)")
+    }
+}
+```
+
+```
+% example --verbose --file file1.swift --file file2.swift
+Verbose: true, files: ["file1.swift", "file2.swift"]
+```
+
+Use `.upToNextOption` to let users specify multiple values without repeating the key:
+
+```swift
+@Option(parsing: .upToNextOption) var file: [String]
+```
+
+```
+% example --file file1.swift file2.swift --verbose
+Verbose: true, files: ["file1.swift", "file2.swift"]
+```
+
+Other array strategies include `.unconditionalSingleValue` (treats the next input as a value even if dash-prefixed) and `.remaining` (consumes all remaining inputs after the key).
+
+## @Flag
+
+`@Flag` declares a boolean switch. Its presence on the command line sets the value to `true`.
+
+```swift
+struct Example: ParsableCommand {
+    @Flag var verbose = false
+    @Flag var stripWhitespace = false
+}
+```
+
+```
+% example --verbose --strip-whitespace
+```
+
+### Flag inversions
+
+Generate a `true`/`false` pair of flags using `inversion:`:
+
+```swift
+struct Example: ParsableCommand {
+    @Flag(inversion: .prefixedNo)
+    var index = true
+
+    @Flag(inversion: .prefixedEnableDisable)
+    var requiredElement: Bool
+
+    mutating func run() throws {
+        print(index, requiredElement)
+    }
+}
+```
+
+The specified prefixes are prepended to the long flag name. A property without a default value requires the user to provide one of the two inversions:
+
+```
+% example --enable-required-element
+true true
+
+% example --no-index --disable-required-element
+false false
+
+% example --index
+Error: Missing one of: '--enable-required-element', '--disable-required-element'
+```
+
+### EnumerableFlag
+
+To offer an exclusive choice between more than two names, or to collect multiple values from a defined set, use `EnumerableFlag`:
+
+```swift
+enum CacheMethod: String, EnumerableFlag {
+    case inMemoryCache
+    case persistentCache
+}
+
+enum Color: String, EnumerableFlag {
+    case pink, purple, silver
+}
+
+struct Example: ParsableCommand {
+    @Flag var cacheMethod: CacheMethod
+    @Flag var colors: [Color] = []
+
+    mutating func run() throws {
+        print(cacheMethod)
+        print(colors)
+    }
+}
+```
+
+Flag names are drawn from the raw values:
+
+```
+% example --in-memory-cache --pink --silver
+.inMemoryCache
+[.pink, .silver]
+
+% example
+Error: Missing one of: '--in-memory-cache', '--persistent-cache'
+```
+
+### Counting flags
+
+When a flag property has type `Int`, the value counts how many times the flag is provided:
+
+```swift
+struct Example: ParsableCommand {
+    @Flag(name: .shortAndLong)
+    var verbose: Int
+
+    mutating func run() throws {
+        print("Verbosity level: \(verbose)")
+    }
+}
+```
+
+```
+% example --verbose
+Verbosity level: 1
+
+% example -vvvv
+Verbosity level: 4
+```
+
+## Name customization
+
+By default, option and flag names come from the property name. You can override this with one or more name specifications:
+
+```swift
+struct Example: ParsableCommand {
+    @Flag(name: .long)           // --strip-whitespace (same as default)
+    var stripWhitespace = false
+
+    @Flag(name: .short)          // -v
+    var verbose = false
+
+    @Option(name: .customLong("count"))
+    var iterationCount: Int
+
+    @Option(name: [.customShort("I"), .long])
+    var inputFile: String
+}
+```
+
+| Specification | Description |
+|---|---|
+| `.long` | Full property name, prefixed with `--`. Camel-case is hyphenated. |
+| `.short` | Single first character, prefixed with `-`. |
+| `.shortAndLong` | Both long and short forms. |
+| `.customLong("name")` | Explicit long name. |
+| `.customShort("x")` | Explicit short character. |
+
+Use an array literal to specify multiple names:
+
+```
+% example --strip-whitespace -v --count 10 -I file.swift --input-file file.swift
+```
+
+<Note>
+You can pass `withSingleDash: true` to `.customLong` to create a single-dash long option like `-verbose`. Use this only when migrating a legacy interface, since it can be ambiguous with combined short names.
+</Note>
+
+## Custom types
+
+### ExpressibleByArgument
+
+Arguments and options can be parsed from any type conforming to `ExpressibleByArgument`. Implement `init?(argument:)` to add conformance:
+
+```swift
+struct Path: ExpressibleByArgument {
+    var pathString: String
+
+    init?(argument: String) {
+        self.pathString = argument
+    }
+}
+
+struct Example: ParsableCommand {
+    @Argument var inputFile: Path
+}
+```
+
+`RawRepresentable` types like string-backed enumerations get a default implementation — you only need to declare conformance:
+
+```swift
+enum ReleaseMode: String, ExpressibleByArgument {
+    case debug, release
+}
+
+struct Example: ParsableCommand {
+    @Option var mode: ReleaseMode
+
+    mutating func run() throws {
+        print(mode)
+    }
+}
+```
+
+```
+% example --mode release
+release
+
+% example --mode future
+Error: The value 'future' is invalid for '--mode <mode>'
+```
+
+### Transform closures
+
+For types that don't conform to `ExpressibleByArgument`, provide a throwing `transform` function:
+
+```swift
+enum Format {
+    case text
+    case other(String)
+
+    init(_ string: String) throws {
+        if string == "text" {
+            self = .text
+        } else {
+            self = .other(string)
+        }
+    }
+}
+
+struct Example: ParsableCommand {
+    @Argument(transform: Format.init)
+    var format: Format
+}
+```
+
+Throw an error from `transform` to indicate that the user provided an invalid value.
+
+## Default values
+
+Specify default values using normal property initialization syntax:
+
+```swift
+enum CustomFlag: String, EnumerableFlag {
+    case foo, bar, baz
+}
+
+struct Example: ParsableCommand {
+    @Flag
+    var booleanFlag = false
+
+    @Flag
+    var arrayFlag: [CustomFlag] = [.foo, .baz]
+
+    @Option
+    var singleOption = 0
+
+    @Option
+    var arrayOption = ["bar", "qux"]
+
+    @Argument
+    var singleArgument = "quux"
+
+    @Argument
+    var arrayArgument = ["quux", "quuz"]
+}
+```
+
+<Note>
+`Optional`-typed values always default to `nil` and cannot have an explicit default. `Int` flags default to `0` (the count) and also cannot have an explicit default.
+</Note>
+
+## defaultAsFlag: hybrid flag/option behavior
+
+The `defaultAsFlag` parameter creates an option that works both as a flag (without a value) and as an option (with a value). The property must be optional:
+
+```swift
+struct Example: ParsableCommand {
+    @Option(defaultAsFlag: "json", help: "Set the export format.")
+    var export: String?
+
+    func run() {
+        print("Export: \(export ?? "<don't export>")")
+    }
+}
+```
+
+```
+% example                  # export = nil
+% example --export         # export = "json"
+% example --export yaml    # export = "yaml"
+```
+
+You can combine `defaultAsFlag` with a `transform` closure:
+
+```swift
+@Option(
+    defaultAsFlag: "info",
+    help: "Set log level.",
+    transform: { $0.uppercased() }
+)
+var logLevel: String?
+```
+
+```
+% app --log-level         # logLevel = "INFO" (transformed default)
+% app --log-level debug   # logLevel = "DEBUG" (transformed input)
+```
+
+The help display uses `[<value>]` syntax and `(default as flag: ...)` to distinguish from regular defaults:
+
+```
+OPTIONS:
+  --export [<export>]     Set the export format. (default as flag: json)
+```

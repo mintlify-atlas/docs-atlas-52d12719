@@ -1,0 +1,238 @@
+---
+title: "CommandConfiguration"
+description: "A structure that configures a ParsableCommand's name, help text, version, and subcommands."
+---
+
+## Declaration
+
+```swift
+public struct CommandConfiguration: Sendable
+```
+
+## Overview
+
+Return a `CommandConfiguration` value from your command's static `configuration` property to customize how the command is named, described, and composed with subcommands.
+
+```swift
+static var configuration: CommandConfiguration { get }
+```
+
+All initializer parameters have defaults, so you only need to supply the values you want to customize.
+
+---
+
+## Initializer
+
+```swift
+public init(
+    commandName: String? = nil,
+    abstract: String = "",
+    usage: String? = nil,
+    discussion: String = "",
+    version: String = "",
+    shouldDisplay: Bool = true,
+    subcommands ungroupedSubcommands: [ParsableCommand.Type] = [],
+    groupedSubcommands: [CommandGroup] = [],
+    defaultSubcommand: ParsableCommand.Type? = nil,
+    helpNames: NameSpecification? = nil,
+    aliases: [String] = []
+)
+```
+
+---
+
+## Properties
+
+### `commandName`
+
+```swift
+public var commandName: String?
+```
+
+The name used to invoke this command on the command line. When `nil`, the name is derived by converting the Swift type name to lowercase hyphen-separated words. For example, `MyTool` becomes `my-tool`.
+
+### `abstract`
+
+```swift
+public var abstract: String
+```
+
+A one-line description of the command shown in help output and in the parent command's subcommand listing.
+
+### `usage`
+
+```swift
+public var usage: String?
+```
+
+A custom usage string shown in help and error messages. When `nil`, the argument parser generates the usage string automatically. Pass an empty string `""` to suppress the usage string entirely.
+
+### `discussion`
+
+```swift
+public var discussion: String
+```
+
+An extended description shown beneath the abstract in the command's help output. Useful for providing detailed context, caveats, or examples.
+
+### `version`
+
+```swift
+public var version: String
+```
+
+When non-empty, the argument parser adds a `--version` flag that prints this string and exits. Leave empty to omit the version flag.
+
+### `shouldDisplay`
+
+```swift
+public var shouldDisplay: Bool
+```
+
+When `false`, this command is hidden from the parent command's subcommand listing and general help output. The command is still functional and can be invoked directly. Defaults to `true`.
+
+### `subcommands`
+
+```swift
+public var subcommands: [ParsableCommand.Type]
+```
+
+An array of `ParsableCommand` types that are available as subcommands. This property flattens the `ungroupedSubcommands` and `groupedSubcommands` collections into a single array.
+
+### `ungroupedSubcommands`
+
+```swift
+public var ungroupedSubcommands: [ParsableCommand.Type]
+```
+
+Subcommands that are not assigned to any `CommandGroup`. These appear in the default subcommand listing.
+
+### `groupedSubcommands`
+
+```swift
+public var groupedSubcommands: [CommandGroup]
+```
+
+Subcommands organized into named `CommandGroup` instances for structured help output. See [CommandGroup](#commandgroup) below.
+
+---
+
+## CommandGroup
+
+`CommandGroup` organizes related subcommands under a named heading in the help output.
+
+```swift
+public struct CommandGroup: Sendable {
+    public let name: String
+    public let subcommands: [ParsableCommand.Type]
+
+    public init(name: String, subcommands: [ParsableCommand.Type])
+}
+```
+
+Pass `CommandGroup` values to the `groupedSubcommands` parameter of `CommandConfiguration`:
+
+```swift
+static let configuration = CommandConfiguration(
+    groupedSubcommands: [
+        CommandGroup(name: "Maintenance", subcommands: [Clean.self, Reset.self]),
+        CommandGroup(name: "Output",      subcommands: [Export.self, Print.self]),
+    ]
+)
+```
+
+Subcommands listed in `subcommands` (the `ungroupedSubcommands` storage) appear before grouped subcommands without a heading.
+
+### `defaultSubcommand`
+
+```swift
+public var defaultSubcommand: ParsableCommand.Type?
+```
+
+The subcommand type to run when the user provides no subcommand name. Must be a type also listed in `subcommands`.
+
+### `helpNames`
+
+```swift
+public var helpNames: NameSpecification?
+```
+
+The flag names used to request help. When `nil`, the names are inherited from the parent command or default to `-h` and `--help`. See [NameSpecification](/api/option#namespecification).
+
+### `aliases`
+
+```swift
+public var aliases: [String]
+```
+
+Alternative names by which this command can be invoked. Each alias must differ from the command's actual name (whether derived or set via `commandName`).
+
+---
+
+## Example
+
+```swift
+@main
+struct SwiftFormat: ParsableCommand {
+    static let configuration = CommandConfiguration(
+        commandName: "swift-format",
+        abstract: "Format and lint Swift source code.",
+        discussion: """
+            swift-format applies opinionated formatting rules to Swift source
+            files. It can also be used as a linter to check for style violations.
+            """,
+        version: "1.2.0",
+        subcommands: [Format.self, Lint.self, Dump.self],
+        defaultSubcommand: Format.self,
+        helpNames: [.short, .long],
+        aliases: ["swiftformat"]
+    )
+}
+
+struct Format: ParsableCommand {
+    static let configuration = CommandConfiguration(
+        abstract: "Format Swift source files in place."
+    )
+
+    @Argument var files: [String]
+
+    mutating func run() {
+        print("Formatting: \(files.joined(separator: ", "))")
+    }
+}
+
+struct Lint: ParsableCommand {
+    static let configuration = CommandConfiguration(
+        abstract: "Check Swift source files for style violations."
+    )
+
+    @Argument var files: [String]
+
+    mutating func run() {
+        print("Linting: \(files.joined(separator: ", "))")
+    }
+}
+
+struct Dump: ParsableCommand {
+    static let configuration = CommandConfiguration(
+        abstract: "Dump internal configuration (internal use only).",
+        shouldDisplay: false
+    )
+
+    mutating func run() {
+        print("Dumping config...")
+    }
+}
+```
+
+```
+$ swift-format --version
+1.2.0
+$ swift-format --help
+OVERVIEW: Format and lint Swift source code.
+...
+SUBCOMMANDS:
+  format    Format Swift source files in place.
+  lint      Check Swift source files for style violations.
+$ swiftformat Sources/  # alias works too
+```

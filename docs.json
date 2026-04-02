@@ -1,122 +1,105 @@
 {
   "$schema": "https://mintlify.com/docs.json",
-  "theme": "mint",
-  "name": "Mint Starter Kit",
+  "name": "Swift Argument Parser",
+  "theme": "luma",
   "colors": {
-    "primary": "#16A34A",
-    "light": "#07C983",
-    "dark": "#15803D"
+    "primary": "#fb502d",
+    "light": "#fb9252",
+    "dark": "#fc7c7c"
   },
-  "favicon": "/favicon.svg",
+  "favicon": "https://media.brand.dev/e0c92337-76d6-4ce9-b894-817f449d688e.svg",
+  "navbar": {
+    "primary": {
+      "type": "github",
+      "href": "https://github.com/apple/swift-argument-parser"
+    }
+  },
+  "footer": {
+    "socials": {
+      "github": "https://github.com/apple/swift-argument-parser"
+    }
+  },
   "navigation": {
     "tabs": [
       {
-        "tab": "Guides",
+        "tab": "Guide",
         "groups": [
           {
-            "group": "Getting started",
+            "group": "Get Started",
             "pages": [
-              "index",
-              "quickstart",
-              "development"
+              "introduction",
+              "installation",
+              "getting-started"
             ]
           },
           {
-            "group": "Customization",
+            "group": "Defining Commands",
             "pages": [
-              "essentials/settings",
-              "essentials/navigation"
+              "guides/arguments-options-flags",
+              "guides/commands-and-subcommands",
+              "guides/option-groups",
+              "guides/async-commands"
             ]
           },
           {
-            "group": "Writing content",
+            "group": "Customizing Behavior",
             "pages": [
-              "essentials/markdown",
-              "essentials/code",
-              "essentials/images",
-              "essentials/reusable-snippets"
+              "guides/customizing-help",
+              "guides/validation",
+              "guides/custom-types",
+              "guides/parsing-strategies"
             ]
           },
           {
-            "group": "AI tools",
+            "group": "Shell Integration",
             "pages": [
-              "ai-tools/cursor",
-              "ai-tools/claude-code",
-              "ai-tools/windsurf"
+              "guides/shell-completions",
+              "guides/installing-completions"
+            ]
+          },
+          {
+            "group": "Advanced",
+            "pages": [
+              "guides/manual-parsing",
+              "guides/plugins",
+              "guides/experimental-features"
             ]
           }
         ]
       },
       {
-        "tab": "API reference",
+        "tab": "API Reference",
         "groups": [
           {
-            "group": "API documentation",
+            "group": "Protocols",
             "pages": [
-              "api-reference/introduction"
+              "api/parsable-command",
+              "api/async-parsable-command",
+              "api/parsable-arguments",
+              "api/enumerable-flag",
+              "api/expressible-by-argument"
             ]
           },
           {
-            "group": "Endpoint examples",
+            "group": "Property Wrappers",
             "pages": [
-              "api-reference/endpoint/get",
-              "api-reference/endpoint/create",
-              "api-reference/endpoint/delete",
-              "api-reference/endpoint/webhook"
+              "api/argument",
+              "api/option",
+              "api/flag",
+              "api/option-group"
+            ]
+          },
+          {
+            "group": "Configuration & Errors",
+            "pages": [
+              "api/command-configuration",
+              "api/argument-help",
+              "api/validation-error",
+              "api/exit-code"
             ]
           }
         ]
       }
-    ],
-    "global": {
-      "anchors": [
-        {
-          "anchor": "Documentation",
-          "href": "https://mintlify.com/docs",
-          "icon": "book-open-cover"
-        },
-        {
-          "anchor": "Blog",
-          "href": "https://mintlify.com/blog",
-          "icon": "newspaper"
-        }
-      ]
-    }
-  },
-  "logo": {
-    "light": "/logo/light.svg",
-    "dark": "/logo/dark.svg"
-  },
-  "navbar": {
-    "links": [
-      {
-        "label": "Support",
-        "href": "mailto:hi@mintlify.com"
-      }
-    ],
-    "primary": {
-      "type": "button",
-      "label": "Dashboard",
-      "href": "https://dashboard.mintlify.com"
-    }
-  },
-  "contextual": {
-    "options": [
-     "copy",
-     "view",
-     "chatgpt",
-     "claude",
-     "perplexity",
-     "mcp",
-     "cursor",
-     "vscode"
-   ]
-  },
-  "footer": {
-    "socials": {
-      "x": "https://x.com/mintlify",
-      "github": "https://github.com/mintlify",
-      "linkedin": "https://linkedin.com/company/mintlify"
-    }
+    ]
   }
 }

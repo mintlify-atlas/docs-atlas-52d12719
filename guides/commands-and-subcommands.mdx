@@ -1,0 +1,303 @@
+---
+title: 'Commands and subcommands'
+description: 'Break complex command-line tools into a tree of subcommands using ParsableCommand and CommandConfiguration.'
+---
+
+When command-line programs grow larger, it can be useful to divide them into a group of smaller programs, providing an interface through subcommands. Utilities such as `git` and the Swift Package Manager are able to provide varied interfaces for each of their sub-functions by implementing subcommands such as `git branch` or `swift package init`.
+
+You build a program with commands and subcommands by defining multiple command types and specifying each command's subcommands in its `CommandConfiguration`.
+
+## Building the math example
+
+The following sections build a complete `math` utility that performs operations on a series of values:
+
+```
+% math add 10 15 7
+32
+% math multiply 10 15 7
+1050
+% math stats average 3 4 13 15 15
+10.0
+% math stats average --kind median 3 4 13 15 15
+13.0
+```
+
+### Step 1: Define the root command
+
+Start by defining the root command with a `CommandConfiguration` that lists its subcommands:
+
+```swift
+import ArgumentParser
+
+@main
+struct Math: ParsableCommand {
+    static let configuration = CommandConfiguration(
+        abstract: "A utility for performing maths.",
+        version: "1.0.0",
+        subcommands: [Add.self, Multiply.self, Statistics.self],
+        defaultSubcommand: Add.self)
+}
+```
+
+`defaultSubcommand` selects a subcommand automatically when the user omits one:
+
+```
+% math 10 15 7
+32
+```
+
+<Note>
+The Swift compiler uses either the type marked with `@main` or a `main.swift` file as the entry point for an executable — not both. When you add `@main` to your root command, rename `main.swift` to match the type name (e.g., `Math.swift`).
+</Note>
+
+### Step 2: Define shared options with ParsableArguments
+
+`ParsableArguments` types hold arguments that multiple subcommands share. They can be parsed from command-line input but don't provide a `run()` method themselves:
+
+```swift
+struct Options: ParsableArguments {
+    @Flag(
+        name: [.customLong("hex-output"), .customShort("x")],
+        help: "Use hexadecimal notation for the result.")
+    var hexadecimalOutput = false
+
+    @Argument(help: "A group of integers to operate on.")
+    var values: [Int] = []
+}
+```
+
+### Step 3: Add leaf subcommands
+
+Include shared options in a subcommand using `@OptionGroup`. This splats all arguments from the `ParsableArguments` type directly into the subcommand's interface:
+
+```swift
+extension Math {
+    struct Add: ParsableCommand {
+        static let configuration =
+            CommandConfiguration(abstract: "Print the sum of the values.")
+
+        @OptionGroup var options: Options
+
+        mutating func run() {
+            let result = options.values.reduce(0, +)
+            print(Math.format(result, usingHex: options.hexadecimalOutput))
+        }
+    }
+
+    struct Multiply: ParsableCommand {
+        static let configuration = CommandConfiguration(
+            abstract: "Print the product of the values.",
+            aliases: ["mul"])
+
+        @OptionGroup var options: Options
+
+        mutating func run() {
+            let result = options.values.reduce(1, *)
+            print(Math.format(result, usingHex: options.hexadecimalOutput))
+        }
+    }
+}
+```
+
+The `aliases` parameter defines alternative names for invoking the subcommand:
+
+```
+% math multiply 10 15 7
+1050
+% math mul 10 15 7
+1050
+```
+
+### Step 4: Add a nested subcommand
+
+`Statistics` acts as a branch in the command tree — it lists its own subcommands and uses `commandName` to override the name derived from the type:
+
+```swift
+extension Math {
+    struct Statistics: ParsableCommand {
+        static let configuration = CommandConfiguration(
+            commandName: "stats",
+            abstract: "Calculate descriptive statistics.",
+            subcommands: [Average.self, StandardDeviation.self])
+    }
+}
+```
+
+```
+% math stats
+OVERVIEW: Calculate descriptive statistics.
+
+USAGE: math stats <subcommand>
+
+OPTIONS:
+  -h, --help              Show help information.
+
+SUBCOMMANDS:
+  average, avg            Print the average of the values.
+  stdev                   Print the standard deviation of the values.
+
+  See 'math help stats <subcommand>' for detailed help.
+```
+
+### Step 5: Define the nested leaf commands
+
+Each subcommand at the leaf of the tree is independent and can specify its own arguments:
+
+```swift
+extension Math.Statistics {
+    struct Average: ParsableCommand {
+        static let configuration = CommandConfiguration(
+            abstract: "Print the average of the values.",
+            aliases: ["avg"])
+
+        enum Kind: String, ExpressibleByArgument, CaseIterable {
+            case mean, median, mode
+        }
+
+        @Option(help: "The kind of average to provide.")
+        var kind: Kind = .mean
+
+        @Argument(help: "A group of floating-point values to operate on.")
+        var values: [Double] = []
+
+        mutating func run() {
+            switch kind {
+            case .mean:
+                print(calculateMean())
+            case .median:
+                print(calculateMedian())
+            case .mode:
+                let result = calculateMode()
+                    .map(String.init(describing:))
+                    .joined(separator: " ")
+                print(result)
+            }
+        }
+    }
+
+    struct StandardDeviation: ParsableCommand {
+        static let configuration = CommandConfiguration(
+            commandName: "stdev",
+            abstract: "Print the standard deviation of the values.")
+
+        @Argument(help: "A group of floating-point values to operate on.")
+        var values: [Double] = []
+
+        mutating func run() {
+            if values.isEmpty {
+                print(0.0)
+            } else {
+                let sum = values.reduce(0, +)
+                let mean = sum / Double(values.count)
+                let squaredErrors = values
+                    .map { $0 - mean }
+                    .map { $0 * $0 }
+                let variance = squaredErrors.reduce(0, +) / Double(values.count)
+                let result = variance.squareRoot()
+                print(result)
+            }
+        }
+    }
+}
+```
+
+## CommandConfiguration reference
+
+`CommandConfiguration` controls name, help text, subcommands, and more:
+
+| Parameter | Description |
+|---|---|
+| `commandName` | Overrides the name derived from the type name. |
+| `abstract` | Short description shown in parent command help output. |
+| `discussion` | Longer description shown in the command's own help output. |
+| `version` | Enables `--version` support with the given string. |
+| `subcommands` | An array of subcommand types this command can dispatch to. |
+| `defaultSubcommand` | Subcommand selected when none is specified on the command line. |
+| `aliases` | Alternative names for this command. |
+
+## @ParentCommand
+
+Use `@ParentCommand` to access a parent command's properties from within a subcommand. This is useful when a subcommand needs to read flags or options that belong to its parent without needing to re-declare them.
+
+```swift
+struct SuperCommand: ParsableCommand {
+    static let configuration = CommandConfiguration(
+        subcommands: [SubCommand.self]
+    )
+
+    @Flag(name: .shortAndLong)
+    var verbose: Bool = false
+}
+
+struct SubCommand: ParsableCommand {
+    @ParentCommand var parent: SuperCommand
+
+    mutating func run() throws {
+        if parent.verbose {
+            print("Verbose mode on")
+        }
+        print("Running subcommand")
+    }
+}
+```
+
+<Note>
+`@ParentCommand` properties are **not** shown in the child command's help screen — the parent's arguments only appear in the parent's help. To include them in both help screens, use `@OptionGroup` instead.
+</Note>
+
+## Grouping subcommands
+
+Use `CommandGroup` to organize subcommands under named headings in the help output. This is useful for large command trees where logical grouping improves discoverability.
+
+```swift
+@main
+struct SwiftTool: ParsableCommand {
+    static let configuration = CommandConfiguration(
+        abstract: "A multi-purpose development tool.",
+        groupedSubcommands: [
+            CommandGroup(
+                name: "Build",
+                subcommands: [Build.self, Clean.self, Test.self]
+            ),
+            CommandGroup(
+                name: "Package",
+                subcommands: [Init.self, Resolve.self, Update.self]
+            ),
+        ]
+    )
+}
+```
+
+Subcommands in a `CommandGroup` appear under their group's name in the help output:
+
+```
+SUBCOMMANDS:
+  Build:
+    build           Build the project
+    clean           Clean build artifacts
+    test            Run the test suite
+
+  Package:
+    init            Create a new package
+    resolve         Resolve package dependencies
+    update          Update package dependencies
+```
+
+You can mix `groupedSubcommands` with `subcommands` (ungrouped). Ungrouped subcommands appear first in the listing without a heading.
+
+## Entry point rules
+
+Add `@main` to the root command type to designate it as the program's entry point:
+
+```swift
+@main
+struct Math: ParsableCommand {
+    // ...
+}
+```
+
+When `@main` is present, the compiler calls `Math.main()` at startup. This parses command-line arguments, determines the selected subcommand, and calls `run()` on it.
+
+<Warning>
+You cannot have both a `@main`-annotated type and a `main.swift` file in the same target. Rename `main.swift` to match your command's type name (e.g., `Math.swift`) when adopting `@main`.
+</Warning>

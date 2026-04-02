@@ -1,0 +1,148 @@
+---
+title: "@OptionGroup"
+description: "A property wrapper that transparently includes a ParsableArguments type into a command."
+---
+
+## Declaration
+
+```swift
+@propertyWrapper public struct OptionGroup<Value: ParsableArguments>: Decodable
+```
+
+## Overview
+
+Use `@OptionGroup` to compose reusable sets of options, flags, and arguments into your commands. The wrapped `ParsableArguments` type is parsed as if its properties were declared directly on the enclosing command.
+
+This is useful for sharing common options across multiple subcommands without repeating their declarations.
+
+```swift
+struct GlobalOptions: ParsableArguments {
+    @Flag(name: .shortAndLong)
+    var verbose: Bool = false
+
+    @Argument var values: [Int]
+}
+
+struct Options: ParsableArguments {
+    @Option var name: String
+    @OptionGroup var globals: GlobalOptions
+}
+```
+
+The `--verbose` flag and `<values>` positional argument from `GlobalOptions` are available when parsing `Options`.
+
+---
+
+## Initializer Parameters
+
+### `title`
+
+```swift
+title: String = ""
+```
+
+An optional title used to group this option group's members under a named section in the help output. When empty (the default), the members appear alongside the other arguments of the enclosing command.
+
+### `visibility`
+
+```swift
+visibility: ArgumentVisibility = .default
+```
+
+Controls the visibility of all arguments within this option group in the help output. Setting a more restrictive visibility here overrides the individual visibility of each member.
+
+| Value | Effect |
+|---|---|
+| `.default` | Members appear in the standard help output |
+| `.hidden` | Members appear only in the extended (`--help-hidden`) output |
+| `.private` | Members are never shown in any help output |
+
+---
+
+## Examples
+
+### Sharing options between subcommands
+
+```swift
+struct SharedOptions: ParsableArguments {
+    @Flag(name: .shortAndLong)
+    var dryRun = false
+
+    @Option(name: .shortAndLong)
+    var output: String = "."
+}
+
+struct Deploy: ParsableCommand {
+    static let configuration = CommandConfiguration(abstract: "Deploy the project")
+
+    @OptionGroup var options: SharedOptions
+
+    mutating func run() {
+        if options.dryRun {
+            print("[dry-run] Would deploy to \(options.output)")
+        } else {
+            print("Deploying to \(options.output)")
+        }
+    }
+}
+
+struct Package: ParsableCommand {
+    static let configuration = CommandConfiguration(abstract: "Package the project")
+
+    @OptionGroup var options: SharedOptions
+
+    mutating func run() {
+        print("Packaging, output: \(options.output), dry-run: \(options.dryRun)")
+    }
+}
+```
+
+Both `deploy` and `package` accept `--dry-run` / `-d` and `--output` / `-o`.
+
+### Grouping options under a titled section
+
+```swift
+struct LoggingOptions: ParsableArguments {
+    @Flag(name: .shortAndLong)
+    var verbose = false
+
+    @Option var logFile: String = "/var/log/app.log"
+}
+
+struct Run: ParsableCommand {
+    @Option var host: String = "localhost"
+
+    @OptionGroup(title: "Logging")
+    var logging: LoggingOptions
+
+    mutating func run() {
+        print("Running on \(host)")
+        if logging.verbose { print("Log: \(logging.logFile)") }
+    }
+}
+```
+
+The help output groups `--verbose` and `--log-file` under a **Logging** section, separate from `--host`.
+
+### Hidden option group
+
+```swift
+struct DebugOptions: ParsableArguments {
+    @Flag var traceParser = false
+    @Option var internalPort: Int = 9090
+}
+
+struct App: ParsableCommand {
+    @Option var host: String = "localhost"
+
+    @OptionGroup(visibility: .hidden)
+    var debug: DebugOptions
+
+    mutating func run() {
+        print("Host: \(host)")
+        if debug.traceParser { print("Tracing enabled on \(debug.internalPort)") }
+    }
+}
+```
+
+`--trace-parser` and `--internal-port` are hidden from the standard help screen but still functional.

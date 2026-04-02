@@ -1,0 +1,117 @@
+---
+title: "Introduction"
+description: "Swift Argument Parser is a type-safe, declarative library for building command-line tools in Swift."
+---
+
+Swift Argument Parser lets you define a command-line interface by declaring a Swift type. You annotate its properties with property wrappers, conform to `ParsableCommand`, and the library handles parsing, validation, and help generation for you.
+
+```swift
+import ArgumentParser
+
+@main
+struct Repeat: ParsableCommand {
+    @Flag(help: "Include a counter with each repetition.")
+    var includeCounter = false
+
+    @Option(name: .shortAndLong, help: "How many times to repeat 'phrase'.")
+    var count: Int? = nil
+
+    @Argument(help: "The phrase to repeat.")
+    var phrase: String
+
+    mutating func run() throws {
+        let repeatCount = count ?? 2
+
+        for i in 1...repeatCount {
+            if includeCounter {
+                print("\(i): \(phrase)")
+            } else {
+                print(phrase)
+            }
+        }
+    }
+}
+```
+
+The library parses the command-line arguments, instantiates your command type, and either calls `run()` or exits with a useful error message:
+
+```
+$ repeat hello --count 3
+hello
+hello
+hello
+$ repeat --count 3
+Error: Missing expected argument 'phrase'.
+Help:  <phrase>  The phrase to repeat.
+Usage: repeat [--count <count>] [--include-counter] <phrase>
+  See 'repeat --help' for more information.
+$ repeat --help
+USAGE: repeat [--count <count>] [--include-counter] <phrase>
+
+ARGUMENTS:
+  <phrase>                The phrase to repeat.
+
+OPTIONS:
+  --include-counter       Include a counter with each repetition.
+  -c, --count <count>     How many times to repeat 'phrase'.
+  -h, --help              Show help for this command.
+```
+
+## Core concepts
+
+### ParsableCommand
+
+Every command-line tool built with ArgumentParser conforms to `ParsableCommand`. You implement your tool's logic in its `run()` method and mark the root command with `@main` to designate it as the program's entry point.
+
+```swift
+@main
+struct MyTool: ParsableCommand {
+    mutating func run() throws {
+        // your logic here
+    }
+}
+```
+
+For commands that use Swift concurrency, conform to `AsyncParsableCommand` instead and use an `async` `run()` method.
+
+### @Argument
+
+`@Argument` marks a positional value read from the command line in the order it appears. Use it when the meaning of a value is clear from its position.
+
+```swift
+@Argument(help: "The phrase to repeat.")
+var phrase: String
+```
+
+### @Option
+
+`@Option` marks a named value passed as `--name <value>`. Options are order-independent and make the interface explicit when multiple values would otherwise be ambiguous.
+
+```swift
+@Option(name: .shortAndLong, help: "How many times to repeat 'phrase'.")
+var count: Int? = nil
+```
+
+### @Flag
+
+`@Flag` marks a Boolean switch passed as `--name`. Flags are most often used to enable or disable a behavior.
+
+```swift
+@Flag(help: "Include a counter with each repetition.")
+var includeCounter = false
+```
+
+<CardGroup cols={2}>
+  <Card title="Installation" icon="box" href="/installation">
+    Add Swift Argument Parser to your Swift package
+  </Card>
+  <Card title="Getting started" icon="rocket" href="/getting-started">
+    Build your first command-line tool step by step
+  </Card>
+  <Card title="Arguments, options & flags" icon="terminal" href="/guides/arguments-options-flags">
+    Learn how to declare and customize each input type
+  </Card>
+  <Card title="ParsableCommand" icon="code" href="/api/parsable-command">
+    Browse the full API reference
+  </Card>
+</CardGroup>

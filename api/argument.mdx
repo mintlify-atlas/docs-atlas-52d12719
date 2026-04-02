@@ -1,0 +1,196 @@
+---
+title: "@Argument"
+description: "A property wrapper that represents a positional command-line argument."
+---
+
+## Declaration
+
+```swift
+@propertyWrapper public struct Argument<Value>: Decodable
+```
+
+## Overview
+
+Use `@Argument` to declare positional arguments on a `ParsableCommand` or `ParsableArguments` type. Positional arguments are passed without a label and are matched to properties in declaration order.
+
+Properties declared with `Optional` types or given a default value are optional for callers. Properties with no default value and non-`Optional` types are required.
+
+```swift
+@main
+struct Greet: ParsableCommand {
+    @Argument var name: String
+    @Argument var greeting: String = "Hello"
+
+    mutating func run() {
+        print("\(greeting) \(name)!")
+    }
+}
+```
+
+```
+$ greet Nadia
+Hello Nadia!
+$ greet Tamara Hi
+Hi Tamara!
+```
+
+<Note>
+  See [Arguments, Options, and Flags](/guides/arguments-options-flags) for a conceptual overview of when to use `@Argument` versus `@Option` or `@Flag`.
+</Note>
+
+---
+
+## Initializer Parameters
+
+### `help`
+
+```swift
+help: ArgumentHelp? = nil
+```
+
+Descriptive text shown in the command's help screen. Accepts a string literal or a full `ArgumentHelp` value with `abstract`, `discussion`, `valueName`, and `visibility`.
+
+### `completion`
+
+```swift
+completion: CompletionKind? = nil
+```
+
+The kind of shell completion to offer for this argument's value. When `nil`, the default completion for the value type is used. Common values:
+
+| Value | Behavior |
+|---|---|
+| `.default` | Type-inferred completions |
+| `.file(extensions:)` | File paths, optionally filtered by extension |
+| `.directory` | Directory paths |
+| `.list(["a", "b"])` | Fixed list of candidates |
+| `.shellCommand("…")` | Output of a shell command |
+
+### `transform`
+
+```swift
+transform: @escaping (String) throws -> Value
+```
+
+A closure that converts the raw string input into `Value`. Use this when `Value` does not conform to `ExpressibleByArgument`. The closure may throw a `ValidationError` to surface a user-friendly message.
+
+### `parsing` (array arguments only)
+
+```swift
+parsing parsingStrategy: ArgumentArrayParsingStrategy = .remaining
+```
+
+Controls how multiple values are collected when `Value` is an array type.
+
+---
+
+## ArgumentArrayParsingStrategy
+
+| Case | Description |
+|---|---|
+| `.remaining` | Captures non-dash-prefixed inputs. Inputs after `--` are always captured. This is the **default**. |
+| `.allUnrecognized` | After parsing all known flags and arguments, captures any unrecognized inputs. |
+| `.postTerminator` | Captures only inputs that appear after the `--` terminator. |
+| `.captureForPassthrough` | Stops flag/option parsing at the first unrecognized input; captures everything remaining including dash-prefixed values and `--` itself. |
+
+---
+
+## Examples
+
+### Single required value
+
+```swift
+struct Convert: ParsableCommand {
+    @Argument var inputFile: String
+
+    mutating func run() {
+        print("Converting \(inputFile)")
+    }
+}
+```
+
+```
+$ convert input.txt
+Converting input.txt
+```
+
+### Optional value
+
+```swift
+struct Greet: ParsableCommand {
+    @Argument var name: String? = nil
+
+    mutating func run() {
+        print("Hello, \(name ?? "world")!")
+    }
+}
+```
+
+```
+$ greet
+Hello, world!
+$ greet Ada
+Hello, Ada!
+```
+
+### Array of values with default `.remaining` strategy
+
+```swift
+struct Echo: ParsableCommand {
+    @Flag var loud = false
+
+    @Argument(parsing: .remaining)
+    var words: [String]
+
+    mutating func run() {
+        let output = words.joined(separator: " ")
+        print(loud ? output.uppercased() : output)
+    }
+}
+```
+
+```
+$ echo --loud hello world
+HELLO WORLD
+```
+
+### Custom transform
+
+```swift
+struct Server: ParsableCommand {
+    @Argument(
+        help: "Port number to listen on.",
+        transform: { str in
+            guard let port = Int(str), (1...65535).contains(port) else {
+                throw ValidationError("'\(str)' is not a valid port number.")
+            }
+            return port
+        }
+    )
+    var port: Int
+
+    mutating func run() {
+        print("Listening on port \(port)")
+    }
+}
+```
+
+### Capturing pass-through arguments
+
+```swift
+struct Run: ParsableCommand {
+    @Argument var executable: String
+
+    @Argument(parsing: .captureForPassthrough)
+    var arguments: [String] = []
+
+    mutating func run() {
+        print("Running \(executable) with args: \(arguments)")
+    }
+}
+```
+
+```
+$ run swift --version
+Running swift with args: ["--version"]
+```

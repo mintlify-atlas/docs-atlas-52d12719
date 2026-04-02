@@ -1,0 +1,179 @@
+---
+title: "Custom types"
+description: "Parse command-line arguments directly into your own Swift types."
+---
+
+## Overview
+
+Arguments and options can be parsed from any type that conforms to `ExpressibleByArgument`. The standard library's integer and floating-point types, `String`, and `Bool` all conform out of the box. For your own types, you have three paths: implement `ExpressibleByArgument` directly, rely on the free conformance for `RawRepresentable` types, or supply a `transform` closure.
+
+## The ExpressibleByArgument protocol
+
+`ExpressibleByArgument` requires a single failable initializer:
+
+```swift
+public protocol ExpressibleByArgument {
+    init?(argument: String)
+    var defaultValueDescription: String { get }
+    static var allValueStrings: [String] { get }
+    static var defaultCompletionKind: CompletionKind { get }
+}
+```
+
+Implement `init?(argument:)` to convert a raw command-line string into your type. Return `nil` to signal that the provided string is invalid — ArgumentParser will print an error automatically.
+
+```swift
+struct Path: ExpressibleByArgument {
+    var pathString: String
+
+    init?(argument: String) {
+        self.pathString = argument
+    }
+}
+
+struct Example: ParsableCommand {
+    @Argument var inputFile: Path
+}
+```
+
+### defaultCompletionKind
+
+Override `defaultCompletionKind` to control shell completion behavior for your type without requiring call sites to specify a completion kind explicitly. The default implementation returns `.default`.
+
+For `CaseIterable` types, the default implementation automatically returns `.list(allValueStrings)`, providing tab completion for all valid values.
+
+## RawRepresentable types
+
+For `RawRepresentable` types whose `RawValue` is itself `ExpressibleByArgument` — such as string-backed enums — ArgumentParser provides a free `init?(argument:)` implementation. You only need to declare conformance:
+
+```swift
+enum ReleaseMode: String, ExpressibleByArgument {
+    case debug, release
+}
+
+struct Example: ParsableCommand {
+    @Option var mode: ReleaseMode
+
+    mutating func run() throws {
+        print(mode)
+    }
+}
+```
+
+ArgumentParser maps the raw string value to the enum case automatically. Invalid values are rejected with a clear error:
+
+```
+% example --mode release
+release
+% example --mode future
+Error: The value 'future' is invalid for '--mode <mode>'
+```
+
+## allValueStrings
+
+`allValueStrings` provides the list of valid input strings shown in the help screen. The default implementation returns an empty array (no list shown). For `CaseIterable` types, ArgumentParser derives the list from the type's cases automatically.
+
+You can implement `allValueStrings` manually for types that have a meaningful but non-exhaustive set of well-known values:
+
+```swift
+enum Fruit: String, ExpressibleByArgument {
+    case apple
+    case banana
+    case coconut
+    case dragonFruit = "dragon-fruit"
+
+    static var allValueStrings: [String] {
+        ["apple", "banana", "coconut", "dragon-fruit"]
+    }
+}
+```
+
+For `CaseIterable` conformance, the list is derived automatically from raw values:
+
+```swift
+enum Fruit: String, CaseIterable, ExpressibleByArgument {
+    case apple
+    case banana
+    case coconut
+    case dragonFruit = "dragon-fruit"
+}
+```
+
+Both produce the same help output:
+
+```
+ARGUMENTS:
+  <fruit>                 The fruit to purchase (values: apple, banana,
+                          coconut, dragon-fruit)
+```
+
+<Note>
+  `allValueStrings` does not need to be exhaustive. For types with many cases, return only the most common values to avoid overwhelming the help screen.
+</Note>
+
+## transform closures
+
+For types that can't conform to `ExpressibleByArgument` — because they belong to a third-party library, or have associated values that make them unsuitable for a simple failable initializer — pass a `transform` closure to `@Argument` or `@Option`:
+
+```swift
+enum Format {
+    case text
+    case other(String)
+
+    init(_ string: String) throws {
+        if string == "text" {
+            self = .text
+        } else {
+            self = .other(string)
+        }
+    }
+}
+
+struct Example: ParsableCommand {
+    @Argument(transform: Format.init)
+    var format: Format
+}
+```
+
+Throw an error from the transform closure to signal that the user provided an invalid value. See [Validation](/guides/validation) for details on error types and their output.
+
+## EnumerableFlag
+
+When you want a `@Flag` that sets an enum value (rather than a `Bool`), define an enum that conforms to `EnumerableFlag`. Each case becomes a separate flag on the command line, with the flag name derived from the case's raw value:
+
+```swift
+enum CacheMethod: String, EnumerableFlag {
+    case inMemoryCache
+    case persistentCache
+}
+
+enum Color: String, EnumerableFlag {
+    case pink, purple, silver
+}
+
+struct Example: ParsableCommand {
+    @Flag var cacheMethod: CacheMethod
+    @Flag var colors: [Color] = []
+
+    mutating func run() throws {
+        print(cacheMethod)
+        print(colors)
+    }
+}
+```
+
+The user provides one of the flag names to select a value. For array properties, multiple flags can be combined:
+
+```
+% example --in-memory-cache --pink --silver
+.inMemoryCache
+[.pink, .silver]
+% example
+Error: Missing one of: '--in-memory-cache', '--persistent-cache'
+```
+
+### CaseIterable integration
+
+`EnumerableFlag` builds on `CaseIterable` — the protocol derives its list of available flags from the type's cases. Flag names are generated from raw values using the same camel-case-to-hyphen conversion that `@Option` and `@Flag` use for property names.
+
+You can customize the name and help text for individual cases by implementing `name(for:)` and `help(for:)` on the enum type. See the `EnumerableFlag` documentation for the full API.

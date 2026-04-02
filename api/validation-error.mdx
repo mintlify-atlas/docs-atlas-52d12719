@@ -1,0 +1,123 @@
+---
+title: "ValidationError"
+description: "An error that presents a message to the user along with the command's usage string."
+---
+
+## Declaration
+
+```swift
+public struct ValidationError: Error, CustomStringConvertible
+```
+
+## Overview
+
+Throw a `ValidationError` from your command's `validate()` method, `run()` method, or a `transform` closure on `@Argument` or `@Option` to report that the user provided invalid input.
+
+When the argument parser catches a `ValidationError`, it prints the error message followed by the command's usage string, then exits with the validation failure exit code. This makes `ValidationError` the appropriate choice when the problem is something the user can fix by changing their input.
+
+```
+Error: 'abc' is not a valid port number. Expected a value between 1 and 65535.
+Usage: serve --port <port>
+  See 'serve --help' for more information.
+```
+
+---
+
+## Initializer
+
+```swift
+public init(_ message: String)
+```
+
+Creates a new validation error with the given message. The message is shown to the user exactly as provided.
+
+---
+
+## Properties
+
+### `message`
+
+```swift
+public internal(set) var message: String
+```
+
+The error message presented to the user.
+
+---
+
+## When to Use ValidationError
+
+| Situation | Recommended error type |
+|---|---|
+| User provided invalid input (bad format, out-of-range value, missing file, conflicting flags) | `ValidationError` |
+| Silent exit with a specific exit code (after printing your own message) | `ExitCode` |
+| Program logic failure unrelated to user input | Any `Error` (printed without usage string) |
+
+Throwing a plain `Error` (or an error from a system call) from `run()` prints the error's description without the usage string, since the issue is not caused by invalid command-line input.
+
+---
+
+## Examples
+
+### Validating a port number in a transform closure
+
+```swift
+struct Serve: ParsableCommand {
+    @Option(
+        help: "Port number to listen on.",
+        transform: { str in
+            guard let port = Int(str), (1...65535).contains(port) else {
+                throw ValidationError(
+                    "'\(str)' is not a valid port number. Expected a value between 1 and 65535."
+                )
+            }
+            return port
+        }
+    )
+    var port: Int = 8080
+
+    mutating func run() {
+        print("Listening on port \(port)")
+    }
+}
+```
+
+### Cross-field validation in `validate()`
+
+```swift
+struct Resize: ParsableCommand {
+    @Option var width: Int
+    @Option var height: Int
+
+    mutating func validate() throws {
+        guard width > 0 else {
+            throw ValidationError("--width must be greater than zero.")
+        }
+        guard height > 0 else {
+            throw ValidationError("--height must be greater than zero.")
+        }
+    }
+
+    mutating func run() {
+        print("Resizing to \(width)x\(height)")
+    }
+}
+```
+
+### Validating that a file exists
+
+```swift
+struct Process: ParsableCommand {
+    @Argument var inputFile: String
+
+    mutating func validate() throws {
+        guard FileManager.default.fileExists(atPath: inputFile) else {
+            throw ValidationError("File not found: '\(inputFile)'")
+        }
+    }
+
+    mutating func run() {
+        print("Processing \(inputFile)")
+    }
+}
+```
